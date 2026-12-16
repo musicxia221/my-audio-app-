@@ -1,0 +1,76 @@
+/* Chord SAGA · combat effects. Absolute layers keep the cards and HUD interactive. */
+.scene #fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 6;
+}
+.sfx-layer, .sfx-canvas, .sfx-vignette {
+  position: absolute;
+  display: block;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+.sfx-layer { container-type: size }
+.sfx-canvas { mix-blend-mode: screen }
+.sfx-amount {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: max-content;
+  text-align: center;
+  line-height: 1;
+  font-size: clamp(24px, min(5.3cqw, 16cqh), 94px);
+  color: var(--light);
+  text-shadow: 0 0 .08em #000, 0 .03em .04em #090d16, 0 .06em .18em #020507, 0 0 .26em var(--aura);
+  transform: translate(-50%,-50%);
+  white-space: nowrap;
+}
+.sfx-amount strong {
+  display: block;
+  font: 700 1em/.97 Georgia, "Times New Roman", "Songti TC", serif;
+  letter-spacing: -.05em;
+  -webkit-text-stroke: .062em #191515;
+  paint-order: stroke fill;
+  font-variant-numeric: lining-nums;
+}
+.sfx-amount small {
+  display: block;
+  position: relative;
+  margin: 0 auto .32em;
+  padding: .24em .98em .21em 1.08em;
+  width: max-content;
+  font: 700 clamp(11px,.29em,23px)/1.28 "Songti TC", "Songti SC", "Noto Serif CJK TC", serif;
+  letter-spacing: .13em;
+  background: linear-gradient(90deg,transparent,rgba(4,12,18,.7) 23% 77%,transparent);
+}
+.sfx-amount small::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: linear-gradient(90deg,transparent,currentColor,transparent);
+  opacity: .65;
+}
+.sfx-amount.sfx-minor { font-size: clamp(17px,min(3.9cqw,10cqh),49px) }
+.sfx-gold { --light:#fff1bb;--aura:#e88628 }
+.sfx-red { --light:#ffe1cf;--aura:#ff452d }
+.sfx-jade { --light:#bdfff2;--aura:#20e8cd }
+.sfx-heal { --light:#d4ffc8;--aura:#63d282 }
+.sfx-vignette {
+  opacity: 0;
+  background: radial-gradient(ellipse at 41% 48%, transparent 38%, #a724104d 71%, #ff2d0ebd 115%);
+}
+.sfx-watch .sfx-canvas { animation: sfx-breathe 1.95s ease-in-out infinite alternate }
+.sfx-watch.sfx-heavy .sfx-canvas { animation-duration: 1.08s }
+@keyframes sfx-breathe { from { opacity:.49 } to { opacity:1 } }
+.sfx-quiet .sfx-canvas { animation: none; opacity: .76 }
+@media (prefers-reduced-motion:reduce) {
+  .sfx-watch .sfx-canvas { animation: none }
+}
