@@ -1,6 +1,7 @@
 'use strict';
 (()=>{
  const $=id=>document.getElementById(id), all=q=>Array.from(document.querySelectorAll(q)), M=JSON.parse($('tracks').textContent);
+ document.querySelectorAll('.mast nav,.decktools a').forEach(el=>el.remove());
  const small=matchMedia('(max-width:570px)');
  const a=$('sound'), slider=$('seek');
  let variant='A',fromBar=1,requested=null,loading=null,localAudio="";
@@ -68,7 +69,7 @@
   const r=panel.getBoundingClientRect();
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)panel.close()
  });
- const fail=e=>{if(e && e.name==='AbortError')return;set('notice','音樂載入中斷，請重新播放或下載本曲 MP3。');$('notice').hidden=false;set('onotice',$('notice').textContent);$('onotice').hidden=false};
+ const fail=e=>{if(e && e.name==='AbortError')return;set('notice','音樂載入中斷，請再按一次播放。');$('notice').hidden=false;set('onotice',$('notice').textContent);$('onotice').hidden=false};
  $('list').innerHTML=M.map((m,k)=>'<button type="button" class="item" data-i="'+k+'" aria-label="播放 '+m.title+'，'+m.mode+'，'+m.clock+'"><span class="num"><span class="idx">'+m.k+'</span><span class="what">'+glyph('go')+'</span></span><span class="name">'+m.title+'</span><span class="key">'+m.mode+'</span><time class="dur">'+m.clock+'</time></button>').join('');
  const songList=all('.item');
  function choose(i,autoplay=false,update=true){
@@ -79,7 +80,6 @@
   $('art').src=song.cover;$('art').alt='《'+song.title+'》封面，一葉小舟與山水';
   set('inst',song.inst+'主奏　鋼琴伴奏');set('title',song.title);set('mode',song.mode+'調式');set('meter',song.meter);set('tempo',song.tempo);
   set('gong','1＝'+song.key+'　主音 '+song.center+'（'+song.tonic+'）');
-  $('download').href=url;$('download').download=song.file;$('download').title='下載 '+song.file;
   document.title='九隆渡　'+song.k+'　'+song.title;
   if(update)try{let u=new URL(location.href);u.hash=song.k;history.replaceState({index:i},'',u)}catch{}
   $('prev').disabled=i===0;$('next').disabled=i===M.length-1;
@@ -195,7 +195,7 @@
   if(localAudio){URL.revokeObjectURL(localAudio);localAudio=''}
  }
  function play(){
-  $('notice').hidden=true;$('onotice').hidden=true;$('onotice').hidden=true;reachedEnd=false;
+  $('notice').hidden=true;$('onotice').hidden=true;reachedEnd=false;
   if(loading)return;
   if(localAudio && !a.error){
    const sid=token;
@@ -215,7 +215,6 @@
   function startClip(blob){
    if(sid!==token||url!==src)return;
    localAudio=URL.createObjectURL(blob);
-   $('download').href=localAudio;
    a.src=localAudio; a.load(); play()
   }
   if(recent.has(src)){
