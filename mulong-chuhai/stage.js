@@ -137,6 +137,13 @@ function singAt(id,line,repeat=false){
 }
 $$('[data-line]').forEach(el=>el.onclick=()=>singAt(+el.dataset.line,+el.dataset.verse))
 $$('[data-repeat]').forEach(el=>el.onclick=()=>singAt(+el.dataset.repeat,+el.dataset.verse,true))
+const staged=$$('[data-stagen]')
+staged.forEach(row=>row.onclick=()=>{
+ const id=+row.dataset.stagen,t=+row.dataset.at
+ if(id===track&&version==='i'&&!player.hidden&&!audio.error){
+   noteLoop();seekTo=null;audio.currentTime=t;play();timeline()
+ }else start(id,'i',t,false)
+})
 function refreshTimes(mode){
  $$('[data-line]').forEach(b=>{
   const m=(+b.dataset.line===track&&!player.hidden)?version:mode
@@ -193,6 +200,10 @@ function timeline(){
  const lyric=track&&!player.hidden?meta().lyr.findIndex(q=>q[0]<=t+.02&&q[1]>t+.02):-1
  $$('[data-line]').forEach(b=>{
   const active=+b.dataset.line===track&&+b.dataset.verse===lyric
+  if(active!==b.hasAttribute('aria-current')){if(active)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')}
+ })
+ staged.forEach(b=>{
+  const active=version==='i'&&+b.dataset.stagen===track&&+b.dataset.stageline===lyric&&t+.02>=+b.dataset.at
   if(active!==b.hasAttribute('aria-current')){if(active)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')}
  })
  const filled=Math.floor((t/len)*bars.childElementCount)
