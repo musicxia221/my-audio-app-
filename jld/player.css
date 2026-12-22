@@ -6,14 +6,10 @@ button,a{-webkit-tap-highlight-color:transparent}button,a{font:inherit;color:inh
 button svg,a svg{display:block;flex:none}button:active:not(:disabled){transform:translateY(1px)}
 [hidden]{display:none!important}
 .page{max-width:1274px;width:91%;margin:0 auto;padding:0 0 15px}
-.mast,.mark,.tools,.meta,.super,.desk,.times,.decktools,.arrows,.jumps,.save,.scoretop,.listtop,.item,.get,.below{display:flex;align-items:center}
-.mast{justify-content:space-between;border-bottom:1px solid #cdd4ca;padding:23px 0 21px;gap:18px}
+.mast,.mark,.meta,.super,.desk,.times,.decktools,.arrows,.jumps,.save,.scoretop,.listtop,.item,.below{display:flex;align-items:center}
+.mast{border-bottom:1px solid #cdd4ca;padding:23px 0 21px}
 .mark{gap:17px}.seal{width:56px;height:42px}.mainname{font:700 31px/1.2 var(--serif);letter-spacing:.15em}.tiny{font-size:14px;letter-spacing:.18em;padding:1px 0 1px 20px;border-left:1px solid #acbbae;color:var(--fade)}
-.tools{gap:20px}
-.get{position:relative;gap:7px;text-decoration:none;letter-spacing:.05em;font-size:14px;min-height:40px;white-space:nowrap}
-.get+.get{padding-left:20px}
-.get+.get:before{content:"";position:absolute;left:0;height:17px;border-left:1px solid #b8c3ba}
-.get:hover,#expand:hover{color:var(--terra)}
+#expand:hover{color:var(--terra)}
 main{display:grid;grid-template-columns:minmax(0,1.63fr) minmax(340px,1fr);align-items:start;gap:clamp(36px,5vw,76px);padding:clamp(26px,4vh,54px) 0 35px}
 .performance{min-width:0}
 .album{display:grid;grid-template-columns:45% minmax(0,1fr);align-items:center;gap:clamp(20px,2.55vw,42px)}
@@ -95,9 +91,8 @@ h2{font:700 22px/1.35 var(--serif);letter-spacing:.07em}
  .mast{padding:16px 0}.tiny{display:none}.seal{width:50px}.mark{gap:11px}.player{margin:22px 0}
 }
 @media(max-width:570px){
- html{scrollbar-gutter:auto}.tools{gap:12px}.get{gap:4px;font-size:13px;letter-spacing:.02em}
- .get+.get{padding-left:12px}.get .long{display:none}.get svg{height:15px;width:15px}
- .mainname{font-size:23px;letter-spacing:.08em}.mark{gap:7px}.mast{gap:8px;padding:10px 0}.seal{width:33px;height:32px}
+ html{scrollbar-gutter:auto}
+ .mainname{font-size:23px;letter-spacing:.08em}.mark{gap:7px}.mast{padding:10px 0}.seal{width:33px;height:32px}
  main{padding:21px 0}.album{grid-template-columns:39% minmax(0,1fr);gap:19px}
  h1{font-size:clamp(25px,6.8vw,34px);margin:7px 0 8px}
  .super{font-size:11.5px;letter-spacing:.075em;gap:6px}.super i{width:12px}
@@ -118,7 +113,7 @@ h2{font:700 22px/1.35 var(--serif);letter-spacing:.07em}
  .jumps button span{margin-left:0}
 }
 @media(max-width:371px){
- .tools{gap:9px}.get+.get{padding-left:9px}.mark{gap:5px}.seal{width:29px;height:29px}
+ .mark{gap:5px}.seal{width:29px;height:29px}
  .super{font-size:10px}.album{column-gap:13px}
  .meta,.meta strong{font-size:12px}.meta{gap:5px}.meta span{padding-left:5px}
  .player{padding-left:10px;padding-right:10px}.item{gap:7px}.item .key{min-width:38px}.listtop span{font-size:12px}
