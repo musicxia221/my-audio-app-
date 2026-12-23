@@ -403,3 +403,6 @@ body:has(#libretto[open]){overflow:hidden}
  .sheet-top{gap:4px}
 }
 @media print{body{display:none!important}}
+#paper.waiting>:is(#line,.shade,.rule,#bars){visibility:hidden}
+#paper.waiting:after{position:absolute;display:grid;place-items:center;inset:0;content:"樂譜載入中…";color:var(--gray);font-size:.93rem;letter-spacing:.08em;animation:scoreDelay .16s step-end}
+@keyframes scoreDelay{from{opacity:0}to{opacity:1}}

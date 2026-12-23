@@ -122,10 +122,24 @@ function showWords(t) {
   }
 }
 const groups=new Map()
-let change=0
+let change=0,primed=0
+function primeScore(){
+  if(primed===piece.id||navigator.connection?.saveData)return
+  primed=piece.id
+  const entries=piece.lines
+  const firstSung=latest(entries,piece.begin,line=>line[1][0][1])
+  const targets=new Set([entries[firstSung][0][0],entries.at(-1)[0][0]])
+  for(const group of targets)loadGroup(piece.id,group).catch(()=>{})
+}
+player.addEventListener('playing',primeScore)
 async function loadGroup(id,group){
   const key=id+'-'+group
-  if(!groups.has(key)){
+  if(groups.has(key)){
+    const existing=groups.get(key)
+    groups.delete(key)
+    groups.set(key,existing)
+    return existing
+  }else{
     const p=fetch('systems/'+key+'.bin').then(r=>{
       if(!r.ok)throw new Error('Score')
       return r.arrayBuffer()
@@ -146,6 +160,14 @@ async function paintLine(index,serial){
     sheet.setAttribute('aria-label',title)
   }
   sheet.setAttribute('aria-busy','true')
+  sheet.setAttribute('aria-label',title)
+  const pending=()=>{
+    if(serial!==change)return
+    paper.classList.add('waiting')
+    delete sheet.dataset.drawn
+  }
+  if(!groups.has(id+'-'+group))pending()
+  const timer=setTimeout(pending,60)
   $('retryScore').hidden=true
   try{
     const view=await loadGroup(id,group)
@@ -175,7 +197,13 @@ async function paintLine(index,serial){
     ctx.fillStyle='white'
     ctx.fillRect(0,0,w,h)
     $('retryScore').hidden=false
-  }finally{if(serial===change)sheet.setAttribute('aria-busy','false')}
+  }finally{
+    clearTimeout(timer)
+    if(serial===change){
+      sheet.setAttribute('aria-busy','false')
+      paper.classList.remove('waiting')
+    }
+  }
 }
 $('retryScore').onclick=()=>paintLine(lineNo,++change)
 paper.addEventListener('contextmenu',e=>e.preventDefault())
