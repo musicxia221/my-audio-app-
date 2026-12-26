@@ -186,8 +186,13 @@ const Saga = (() => {
     const rival=()=>pick(s,fieldFoes[a].map(i=>foes[i]).filter(([id])=>id!==s.b?.sprite))
     const foe = guardian?C.guardians[a]:boss?bosses[a]:elite?foes[2]:!s.wins&&(!s.field||s.guide)?foes[0]:modern(s)?rival():pick(s,foes.filter(([id])=>id!==s.b?.sprite && id!==bosses[a][0] && (id!=='dragon'||a>=2)))
     const base= (boss?[138,188,235,315][a]:elite?128+36*a:80+32*a+(s.step===2?15:0)+(s.field&&s.guide&&!s.wins?8:0))
-    const goal=boss?[176,242,320,414][a]:guardian?147+a*51:elite?148+a*53:(!s.wins?98:107)+a*45
-    const max=modern(s)?Math.round(goal*(s.hard?1.16:1)):Math.round(base*(1+.04*a)*(s.hard?1.28:1)*(s.field&&s.wins?1.08+.025*a:1))
+    // Give the first two movements teeth without raising the tutorial hit or
+    // applying another multiplier to the already tougher Rhapsody encounters.
+    const bossLife=s.hard?[204,281,371,480]:[198,262,320,414]
+    const guardianLife=s.hard?[171,230,289,348]:[163,218,249,300]
+    const commonLife=elite?148+a*53:(!s.wins?98:107)+a*45
+    const goal=boss?bossLife[a]:guardian?guardianLife[a]:Math.round(commonLife*(s.hard?1.16:1))
+    const max=modern(s)?goal:Math.round(base*(1+.04*a)*(s.hard?1.28:1)*(s.field&&s.wins?1.08+.025*a:1))
     s.phase='battle'
     s.b={type,sprite:foe[0],name:foe[1],hp:max,max,turn:1,res:s.face===0?10:0,swap:1,
       hand:[],draw:shuffle(s,s.deck.map(c=>c.id)),discard:[],selected:[],combo:0,pending:null,log:''}
@@ -232,7 +237,8 @@ const Saga = (() => {
     const kind=pattern[(turn-1)%pattern.length]
     if(modern(s)){
       const raging=type==='boss'&&s.b.hp*2<=s.b.max
-      const attack=[21,25,29,30][s.act]+(type==='boss'?4:type==='elite'?3:s.b.guardian?4:0)+(raging?4:0)+(s.hard?5:0)+Math.floor((turn-1)/4)*3
+      const base=s.hard?[26,30,34,35][s.act]:s.wins?[25,27,29,30][s.act]:21
+      const attack=base+(type==='boss'||s.b.guardian?4:type==='elite'?3:0)+(raging?4:0)+Math.floor((turn-1)/4)*3
       return {heavy:kind===2,power:kind===2?Math.round(attack*1.48):kind?attack:0,
         heal:kind===0?10+s.act*4:0,label:['修復','攻擊','蓄力重擊'][kind],name:names[kind],raging}
     }

@@ -482,7 +482,7 @@ function drawPanel(){
  case 'draw':case 'discard':case 'deck':case 'target':html=cardList();break
  case 'loot':case 'event':case 'shop':case 'rest':html=offers();break
  case 'xp':html=box('MASTERY　·　樂感成長','累積樂感　'+profile.xp,`<p>每次獲勝立即記入樂感，已解鎖的能力從下一次冒險生效。</p><div class="rules">${G.xpLevels.map(([v,n,d])=>row((profile.xp>=v?'✓ ':v+' · ')+n,d)).join('')}</div>`,action('close','返回'));break
- case 'settings':html=box('五聲協奏　·　4.0','設定',`<div class="setlist">
+ case 'settings':html=box('五聲協奏　·　4.0.1','設定',`<div class="setlist">
   ${action('audio','聲音　'+(profile.sound?'開':'關'))}${action('motion','動態效果　'+(profile.motion?'開':'關'))}
   ${action('speed','快速戰鬥　'+(profile.fast?'開':'關'))}${typeof navigator.vibrate==='function'?action('vibrate','觸覺回饋　'+(profile.vibrate?'開':'關')):hasGame&&live()?action('journal','旅程樂譜'):action('hall','演奏廳')}
   ${hasGame&&live()&&typeof navigator.vibrate==='function'?action('journal','旅程樂譜'):action('help','玩法說明')}${action('xp','樂感成長　'+profile.xp)}
