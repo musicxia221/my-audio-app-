@@ -4,19 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#08151f">
-  <title>和弦戰紀 · Chord SAGA</title>
-  <meta name="description" content="月琴一響，山海應聲。選出一至四張牌，與噬音靈狐交鋒，在四個樂章中找回失落的總譜。">
-  <meta property="og:title" content="和弦戰紀 · Chord SAGA">
-  <meta property="og:description" content="六選四，攻守交替。一場用撲克牌演奏的山海冒險。">
+  <title>和弦戰紀 · 山海行旅 | Chord SAGA</title>
+  <meta name="description" content="化身月琴師、戰鼓師或竹笛師，穿越四幅像素山水，在鳴音草中遇敵。用撲克牌演奏和弦，找回失落的總譜。">
+  <meta property="og:title" content="和弦戰紀 · 山海行旅 | Chord SAGA">
+  <meta property="og:description" content="三位尋音者，四個樂章。走進像素山水，在草叢中遇敵，用撲克牌奏出反擊。">
   <meta property="og:type" content="website">
-  <meta property="og:image" content="https://musicxia221.github.io/my-audio-app-/chord-saga/assets/share.jpg">
-  <meta property="og:image:alt" content="尋音者在回聲森林演奏月琴，迎戰噬音靈狐。下方排著六張樂器手牌。">
+  <meta property="og:image" content="https://musicxia221.github.io/my-audio-app-/chord-saga/assets/share.jpg?v=3.0.0">
+  <meta property="og:image:alt" content="和弦戰紀，選擇尋音者，踏入回聲森林。">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230d2530'/%3E%3Ctext x='5' y='26' font-size='26' fill='%23ecd18b'%3E%E2%99%AB%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="src/game.css">
-  <link rel="stylesheet" href="src/fx.css">
+  <link rel="preload" href="assets/overture.webp" as="image" fetchpriority="high">
+  <link rel="stylesheet" href="src/game.css?v=3.0.0">
+  <link rel="stylesheet" href="src/fx.css?v=3.0.0">
+  <link rel="stylesheet" href="src/adventure.css?v=3.0.0">
 </head>
 <body>
   <div id="game"></div>
@@ -24,9 +26,13 @@
   <div id="popup" role="status" aria-live="polite"></div>
   <div id="tooltip"></div>
   <noscript>請在瀏覽器開啟 JavaScript 以遊玩《和弦戰紀》。</noscript>
-  <script src="src/engine.js"></script>
-  <script src="src/sound.js"></script>
-  <script src="src/fx.js"></script>
-  <script src="src/ui.js"></script>
+  <script src="src/journey.js?v=3.0.0"></script>
+  <script src="src/engine.js?v=3.0.0"></script>
+  <script src="src/actors.js?v=3.0.0"></script>
+  <script src="src/field.js?v=3.0.0"></script>
+  <script src="src/lobby.js?v=3.0.0"></script>
+  <script src="src/sound.js?v=3.0.0"></script>
+  <script src="src/fx.js?v=3.0.0"></script>
+  <script src="src/ui.js?v=3.0.0"></script>
 </body>
 </html>

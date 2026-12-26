@@ -1,6 +1,8 @@
 /* Chord Saga · deterministic game rules, shared by the browser and the tests. */
 const Saga = (() => {
   'use strict'
+  const world=typeof Journey==='undefined'?require('./journey.js'):Journey
+  const roles=world.roles
   const suits = ['♥','♠','♦','♣']
   const ranks = ['','A','2','3','4','5','6','7','8','9','10','J','Q','K']
   const movements = ['回聲森林','石林迴響','洱海月夜','火之祭壇']
@@ -60,19 +62,35 @@ const Saga = (() => {
   const name = c=>ranks[c.r]+suits[c.s]+' '+catalog[c.r][0]
   function make(s,r,suit) {return {id:++s.serial,r,s:suit,level:0,trill:false}}
   function add(s,r,suit) {const c=make(s,r,suit);s.deck.push(c);return c}
-  function fresh(seed=Date.now(),face=0,xp=0,guide=false,hard=false) {
-    const max=xp>=80?80:72
+  // The classic rules stay available to old saves; play new runs on the field.
+  const starters=[
+    [[1,0],[3,3],[4,2],[5,1],[6,0],[1,1],[2,3],[5,2],[4,0],[3,1],[2,2],[6,3],[1,2],[5,3],[3,0],[4,1],[6,2],[2,1]],
+    [[10,1],[3,3],[4,0],[5,2],[6,1],[2,0],[2,3],[5,1],[4,2],[3,1],[9,2],[6,3],[8,2],[5,3],[1,0],[4,1],[13,0],[10,3]],
+    [[6,0],[3,3],[4,2],[5,1],[1,0],[6,2],[2,3],[5,2],[4,0],[3,1],[2,2],[6,3],[1,2],[5,3],[3,0],[4,1],[6,1],[13,0]]
+  ]
+  function fresh(seed=Date.now(),face=0,xp=0,guide=false,hard=false,look=null) {
+    const max=(look?roles[face].max:72)+(xp>=80?8:0)
     const s={seed:seed>>>0,rand:seed>>>0,serial:0,face,act:0,step:0,xp,guide,hard,
       hp:max,max,coins:25,deck:[],wins:0,earned:0,relics:[],history:[],fragments:0,
       totalTurns:0,highest:0,totalRes:0,started:false,route:null,log:[]}
-    for (const [r,v] of [[1,0],[3,3],[4,2],[5,1],[6,0],[1,1],[2,3],[5,2],[4,0],[3,1],[2,2],[6,3],[1,2],[5,3],[3,0],[4,1],[6,2],[2,1]]) add(s,r,v)
+    for (const [r,v] of starters[look?face:0]) add(s,r,v)
     plot(s)
-    battle(s,'fight')
+    if(look){
+      s.look=look.slice()
+      s.walked=0;s.melody=0
+      s.b={type:'fight',sprite:'metronome',name:foes[0][1],hp:80,max:80,turn:1,res:0,swap:1,hand:[],draw:s.deck.map(c=>c.id),discard:[],selected:[],combo:0,pending:null,log:''}
+      world.initialize(s)
+    }else battle(s,'fight')
     return s
+  }
+  function embark(seed=Date.now(),face=0,xp=0,guide=false,hard=false,look=[0,roles[face].dye]){
+    return fresh(seed,face,xp,guide,hard,look)
   }
   // In v1 a draw bonus could leave up to eight cards in the player's hand.
   // Keep selected cards and return the overflow to the top of the draw pile.
   function restore(s) {
+    if(s.field)world.restore(s)
+    if(s.phase==='field'&&!s.field)throw Error('缺少行旅記錄')
     const b=s.b
     if(b.sprite==='metronome')b.name=foes[0][1]
     if(b.combo==null){
@@ -112,14 +130,14 @@ const Saga = (() => {
   }
   function battle(s,type) {
     const a=s.act,boss=type==='boss',elite=type==='elite'
-    const foe = boss?bosses[a]:!s.wins?foes[0]:elite?foes[2]:pick(s,foes.filter(([id])=>id!==s.b?.sprite && id!==bosses[a][0] && (id!=='dragon'||a>=2)))
-    const base= (boss?[138,188,235,315][a]:elite?128+36*a:80+32*a+(s.step===2?15:0))
-    const max=Math.round(base*(1+.04*a)*(s.hard?1.28:1))
+    const foe = boss?bosses[a]:elite?foes[2]:!s.wins&&(!s.field||s.guide)?foes[0]:pick(s,foes.filter(([id])=>id!==s.b?.sprite && id!==bosses[a][0] && (id!=='dragon'||a>=2)))
+    const base= (boss?[138,188,235,315][a]:elite?128+36*a:80+32*a+(s.step===2?15:0)+(s.field&&s.guide&&!s.wins?8:0))
+    const max=Math.round(base*(1+.04*a)*(s.hard?1.28:1)*(s.field&&s.wins?1.08+.025*a:1))
     s.phase='battle'
     s.b={type,sprite:foe[0],name:foe[1],hp:max,max,turn:1,res:s.face===0?10:0,swap:1,
       hand:[],draw:shuffle(s,s.deck.map(c=>c.id)),discard:[],selected:[],combo:0,pending:null,log:''}
     const b=s.b
-    if(!s.wins && s.guide) b.draw=[...b.draw.filter(id=>id>6),6,5,4,3,2,1]
+    if(!s.wins && s.guide) b.draw=[...b.draw.filter(id=>id>6),...[6,5,4,3,2,1].filter(id=>b.draw.includes(id))]
     draw(s,6)
     s.history.push([s.act,s.step,type])
   }
@@ -152,7 +170,7 @@ const Saga = (() => {
     const {type,turn,sprite}=s.b
     const [pattern,names]=scores[sprite]
     const kind=pattern[(turn-1)%pattern.length]
-    const attack=(s.hard?16+7*s.act:12+6*s.act)+(type==='boss'?5:type==='elite'?3:0)+Math.floor((turn-1)/4)*3
+    const attack=(s.hard?16+7*s.act:12+6*s.act)+(type==='boss'?5:type==='elite'?3:0)+Math.floor((turn-1)/4)*3+(s.field&&s.wins?1+s.act:0)
     return {
       heavy:kind===2, power:kind===2?Math.round(attack*1.5):kind===1?attack:0,
       heal:kind===0?12+s.act*4:0,label:['修復','攻擊','蓄力重擊'][kind],name:names[kind]
@@ -220,6 +238,12 @@ const Saga = (() => {
     if(cadence==='半終止')block+=8
     if(cadence==='阻礙進行')hit+=8
     if(cadence && has(s,'bow'))hit+=6
+    if(valid && s.field){
+      if(s.face===1&&cards.length===4)block+=3
+      hit+=roles[s.face].power
+      block+=roles[s.face].armor
+      if(b.turn===1&&world.noteCount(s)===3)block+=8
+    }
     const damage=interrupt||hit>=b.hp?0:Math.max(0,foe.power-block)
     return {hit,block,cadence,damage,hand,bonus,used:ids.length,heal:Math.min(heal,s.max-s.hp),
       res,interrupt,foe,combo,comboBonus,valid}
@@ -358,6 +382,21 @@ const Saga = (() => {
     s.choices=[{type:'card',card:c},{type:change},randomRelic(s)]
   }
   function advance(s) {
+    if(s.field){
+      const f=s.field
+      if(s.phase==='loot'&&s.b.type==='boss'){
+        s.act++;s.step=0;plot(s);world.initialize(s)
+      }else{
+        if(s.phase==='shop')f.shelf=s.choices
+        else if(f.source&&!f.done.includes(f.source))f.done.push(f.source)
+        if(s.phase==='loot'){f.grace=4;f.grass=-1;f.noise=0}
+        s.step=world.progress(s)*2
+        f.source=''
+        s.phase='field'
+      }
+      s.choices=[]
+      return
+    }
     if(s.step===4){s.act++;s.step=0;plot(s)}
     else s.step++
     s.phase='map'
@@ -371,6 +410,7 @@ const Saga = (() => {
     if(!['loot','shop','event','rest'].includes(phase)) return false
     if(i===-1){
       if(phase==='loot') s.coins+=12
+      if(s.field&&(phase==='rest'||phase==='event'))s.field.source=''
       advance(s);return true
     }
     const option=s.choices[i]
@@ -404,9 +444,37 @@ const Saga = (() => {
     ['不熄的篝火','火塘旁的樂師敲出低沉的節奏。留下一支曲子，或帶走一點火光。']
   ]
   function travel(s,type) {
-    if(s.phase!=='map'||!s.route[s.step].includes(type)) return false
+    if(s.field||s.phase!=='map'||!s.route[s.step].includes(type)) return false
+    return visit(s,type)
+  }
+  function step(s,dir){
+    const out=world.move(s,dir)
+    if(!out)return null
+    if(out.encounter){
+      s.field.source=out.encounter
+      s.step=world.progress(s)*2
+      battle(s,'fight')
+    }
+    return out
+  }
+  function interact(s,id){
+    if(s.phase!=='field')return false
+    const p=world.point(s,id)
+    if(!p||!world.active(s,p)||['wild','note'].includes(p.type)||world.distance(p,s.field)>(p.type==='boss'?2:1))return false
+    if(p.type==='boss'&&world.progress(s)<2)return false
+    s.field.source=id
+    s.step=world.progress(s)*2
+    if(p.type==='shop'&&s.field.shelf){
+      s.phase='shop'
+      s.choices=s.field.shelf.map(o=>!o.sold&&o.type==='relic'&&has(s,o.key)?{type:'life',price:o.price}:o)
+      return true
+    }
+    return visit(s,p.type)
+  }
+  function visit(s,type) {
     if(['fight','elite','boss'].includes(type)) {battle(s,type);return true}
-    s.phase=type;s.history.push([s.act,s.step,type])
+    s.phase=type
+    if(!s.field||!s.history.some(h=>h[0]===s.act&&h[2]===type))s.history.push([s.act,s.step,type])
     if(type==='rest') s.choices=[{type:'heal',value:Math.ceil(s.max*.35)},{type:'upgrade'},{type:'remove'}]
     if(type==='shop') {
       const c=make(s,7+Math.floor(next(s)*7),Math.floor(next(s)*4))
@@ -414,8 +482,9 @@ const Saga = (() => {
       s.choices=[{type:'card',card:c,price:32},{...randomRelic(s),price:55},{type:'remove',price:22},{type:'heal',value:24,price:25}]
     }
     if(type==='event'){
-      s.event=s.act===1&&s.step===1?0:pick(s,[1,2,3])
-      const c=make(s,6,2);c.level=2
+      s.event=s.field?[2,0,1,3][s.act]:s.act===1&&s.step===1?0:pick(s,[1,2,3])
+      const c=(s.field&&s.field.eventCard)||make(s,6,2);c.level=2
+      if(s.field)s.field.eventCard=c
       s.choices=[
         [{...(has(s,'clay')?{type:'life'}:{type:'relic',key:'clay'}),hurt:10},{type:'card',card:c,price:50}],
         [{type:'remove'},{type:'money',value:42,hurt:7}],
@@ -425,7 +494,7 @@ const Saga = (() => {
     }
     return true
   }
-  return {suits,ranks,movements,numerals,keys,faces,relics,catalog,combos,bosses,xpLevels,events,
+  return {suits,ranks,movements,numerals,keys,faces,relics,catalog,combos,bosses,xpLevels,events,roles,starters,embark,step,interact,
     card,has,degree,name,fresh,restore,poker,beats,cost,intent,stats,preview,suggest,select,exchange,perform,responses,respond,eligible,take,travel}
 })()
 if (typeof module!=='undefined') module.exports=Saga

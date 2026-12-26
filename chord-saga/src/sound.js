@@ -311,10 +311,13 @@ const createSagaScore = ctx => {
     if(detail&&!reaction){
       const [d,duration]=detail
       const accent=(p===0?1.04:.96)*(quiet?.76:1)
-      const lead=answer?['horn','cello','reed','horn'][a]:theme
+      const field=phase==='map'&&state.traveller
+      const lead=field?['lute','keys','flute','lute'][a]:answer?['horn','cello','reed','horn'][a]:theme
       const wait=dt*duration
-      if(strikeLead||variation&&measure%8===6){
-        play(strikeLead?theme:'harp',tone(d),accent*(theme==='bell'?.123:.24),.18,wait+.6)
+      if(field&&lead==='flute'){
+        hold('flute',tone(d),accent*.105,.2,duration*.87)
+      }else if(strikeLead||variation&&measure%8===6){
+        play(field?lead:strikeLead?theme:'harp',tone(d),accent*(theme==='bell'?.123:.24),.18,wait+.6)
       }else{
         const graced=duration>=2&&p===0&&measure%4===2&&lead==='flute'
         if(graced)hold(lead,tone(d-1),.065,.12,.21)
@@ -363,8 +366,15 @@ const createSagaScore = ctx => {
         else wash(out,t,.27,.095,180,.35,.056,535)
       }
     }else if(phase==='shop'||phase==='map'){
-      if(!p)drum('skin',.96,.146,-.19)
-      if(p===3)drum('wood',phase==='shop'?1.3:.74,.07,.43)
+      if(phase==='map'&&state.traveller){
+        if(a===0&&p===3)drum('wood',.8,.065,.36)
+        if(a===1&&(p===0||p===3))drum('wood',p===0?.91:1.23,.093,p===0?-.24:.27)
+        if(a===2&&!p&&measure%2===0)wash(out,t,2.92,.049,520,.35,1.05,1370)
+        if(a===3&&(p===0||p===3||p===5))drum('skin',p===3?1.18:.87,p===0?.17:.11,p===3?.26:-.21)
+      }else{
+        if(!p)drum('skin',.96,.146,-.19)
+        if(p===3)drum('wood',phase==='shop'?1.3:.74,.07,.43)
+      }
     }else if(phase==='won'&&p===0)drum('boom',.92,.27)
   }
   function advance(until){
@@ -386,7 +396,16 @@ const createSagaScore = ctx => {
     const degree=(Math.max(1,rank)-1)%7
     const part=[0,2,4]
     if(degree===4)part.push(6)
-    const pick=['keys','harp','lute'][state.face]||'keys'
+    const pick=state.traveller?['lute','keys','harp'][state.face]:['keys','harp','lute'][state.face]||'keys'
+    if(state.traveller){
+      // Keep the harmony audible even for the unpitched drum.
+      if(state.face===1){
+        strike(touch,'skin',.86+.066*(degree%4),t,loud?.24:.136,-.22,.37)
+        if(loud)strike(touch,'wood',1.21,t+.064,.091,.19,.15)
+      }else if(state.face===2){
+        sustain(touch,'flute',midi(state.act,degree+7),t+.016,loud?.167:.27,loud?.13:.086,.26)
+      }else strike(touch,'lute',midi(state.act,degree+7),t+.063,loud?.17:.095,-.1,.42)
+    }
     part.forEach((step,i)=>{
       const n=midi(state.act,degree+step)
       strike(touch,pick,n,t+.015*i,loud?.233:.162,(i-1)*.23,loud?1.09:.64)
@@ -411,6 +430,14 @@ const createSagaScore = ctx => {
     const arp=(notes,part,volume,step,start=0)=>notes.forEach((n,i)=>hit(part,midi(a,n),volume,start+step*i,-.28+.49*i/notes.length,1.12))
     if(['hit','hurt','break','counter','combo'].includes(kind))duck(t,.22,.34)
     switch(kind){
+      case 'step':
+        hiss(.086,.046,710,180,0,.012,-.08)
+        hit('wood',.63,.036,.016,.05,.09)
+        break
+      case 'rustle':
+        hiss(.18,.15,2400,990,0,.039,-.23)
+        hiss(.24,.101,3200,1150,.095,.045,.29)
+        break
       case 'cast':
         hiss(.4,.27,340,4800,0,.178,-.3)
         glide(190,640,.36,.086,0,-.28)

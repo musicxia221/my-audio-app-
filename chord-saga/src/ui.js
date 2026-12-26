@@ -1,9 +1,19 @@
 (() => {
 'use strict'
-const G=Saga, $=q=>document.querySelector(q), root=$('#game'), panel=$('#dialogs')
+const G=Saga, J=Journey, $=q=>document.querySelector(q), root=$('#game'), panel=$('#dialogs')
 const SAVE='chordsaga.v1'
 const asset=id=>window.SAGA_ART?.[id]||`assets/${id}.webp`
 const ico={
+ grass:'M3 20q2-6-2-12 6 1 8 9Q11 9 8 3q7 3 7 13 2-8 8-9-5 7-4 13ZM6 20l-1-4m6 4 1-7m4 7 2-5',
+ talk:'M3 4h18v13h-8l-5 4v-4H3ZM7 10h.5m4.3 0h.5m4.3 0h.5',
+ lock:'M5 10h14v11H5ZM8 10V6a4 4 0 0 1 8 0v4M12 14v3',
+ compass:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM16 7l-2.3 6.7L7 16l2.3-6.7ZM10 10l4 4',
+ arrow:'M2 12h20m-7-6 7 6-7 6M4 9l3 3-3 3',
+ calendar:'M3 5h18v16H3ZM7 3v4m10-4v4M3 10h18M9 15l2 2 4-4',
+ turn:'M6 8c-7 2-6 9 6 9s13-7 6-9M9 14l3 3-3 3M12 4v6',
+ duet:'M8 17V6l11-3v12M8 9l11-3M8 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm11-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+ drum:'M3 11C3 6 21 6 21 11s-18 5-18 0Zm0 0v7c0 5 18 5 18 0v-7M4 4l9 6M19 2l-7 9M6 13l3 8 3-6 3 6 3-8',
+ wind:'M2 9h12a3.5 3.5 0 1 0-3-5M2 13h17a3 3 0 1 0-2-5M5 17h9a2.5 2.5 0 1 1-2 4',
  lyre:'M12 1 9 4l3 3 3-3-3-3ZM5 6C1 1 1 10 4 13c1 2 3 3 5 4l-2 4h10l-2-4c2-1 4-2 5-4 3-3 3-12-1-7M5 6c-1 7 3 10 7 10s8-3 7-10M5 7h14M9 7v8m3-8v9m3-9v8M5 23h14',
  map:'m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17m6-14v17',
  book:'M12 6Q7 3 2 4v15q5-1 10 2 5-3 10-2V4q-5-1-10 2v15M5 8l4 1m-4 3 4 1m6-4 4-1m-4 5 4-1',
@@ -31,10 +41,23 @@ function icon(k){return `<svg viewBox="0 0 24 24" aria-hidden="true" class="ic $
 const button=(action,iconName,label)=>`<button class="iconbtn" data-do="${action}" aria-label="${label}" title="${label}">${icon(iconName)}</button>`
 const deco=`<span class="deco"><i></i></span>`
 const read=()=>{try{return JSON.parse(localStorage.getItem(SAVE))}catch{return null}}
-const file=read()
-let profile=file?.profile||{xp:0,sound:true,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,runs:0,best:0}
-let s=file?.s?G.restore(file.s):G.fresh(Date.now(),0,profile.xp,true)
-let popup='',pickIndex=-1,locked=false,toastTimer,drag,guideTab=0,returnTo='',quickReset=false,hard=!!s.hard
+let file=read(),loadWarning=false
+try{
+ if(file?.s)G.restore(file.s)
+}catch{file=null;loadWarning=true}
+let profile={xp:0,sound:true,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,runs:0,best:0,looks:[],...file?.profile}
+function defaultLook(index){
+ const l=profile.looks?.[index]
+ return Array.isArray(l)&&Number.isInteger(l[0])&&J.outfits[l[0]]&&Number.isInteger(l[1])&&J.dyes[l[1]]?l.slice():[0,G.roles[index].dye]
+}
+let s=file?.s||G.embark(Date.now(),0,profile.xp,true)
+let hasGame=!!file?.s,home=!hasGame||!s.field,face=s.face,look=s.look?.slice()||defaultLook(face),dir='down'
+let fieldView=null,arrivalID='',popup='',pickIndex=-1,locked=false,toastTimer,drag,guideTab=0,returnTo='',hard=!!s.hard
+const canResume=()=>hasGame&&!['won','lost'].includes(s.phase)&&(!!s.field||s.started||s.wins>0||s.b.selected.length>0)
+function rememberLook(){
+ if(!Array.isArray(profile.looks))profile.looks=[]
+ profile.looks[face]=look.slice()
+}
 // A dated challenge is portable. A share link only opens a preview and cannot replace a save.
 const playUrl='https://musicxia221.github.io/my-audio-app-/chord-saga/'
 const today=()=>Number(new Date(Date.now()+8*3600000).toISOString().slice(0,10).replaceAll('-',''))
@@ -51,11 +74,11 @@ function challengePanel(){
  const current=s.daily===challengeDay
  const foot=(challengeDay===today()?'':action('today','回到今日'))+action('daily-link','複製挑戰連結')+action('daily-start',current?'重試這一局':'開始挑戰','gold')
  return box('DAILY　·　'+dateLabel(challengeDay),'每日挑戰',
-   `<p>這一局大家都戴上「${G.faces[challengeDay%3][0]}」，從相同的手牌與路線出發。比一比誰能用更少回合找回四張樂譜。</p>
+   `<p>這一局大家都選用「${G.roles[challengeDay%3].name}」，從同一份牌組與地圖出發。比一比誰能用更少回合找回四張樂譜。</p>
    <div class="rules">${row('公平開局','原奏難度，停用樂感加成。選牌、換牌與沿途選擇會改變後續牌序。')}
-   ${row('本機最佳',best?best+' 回合通關':'尚未通關。可以不限次數重試。')}
+   ${row('本機最佳',best?best+' 回合通關':'還沒有通關紀錄，可以隨時重試。')}
    ${row('每日換局','台北時間午夜更新。分享連結後，朋友可以重玩這一天的挑戰。')}</div>
-   ${s.started&&!['won','lost'].includes(s.phase)?'<p>開始挑戰會取代目前的旅程，已累積的樂感會保留。</p>':''}`,foot)
+   ${canResume()?'<p>開始挑戰會取代目前的旅程，已累積的樂感會保留。</p>':''}`,foot)
 }
 async function copyLink(daily=false){
  const link=playUrl+(daily?'#daily='+challengeDay:'')
@@ -79,12 +102,13 @@ function clearChallengeHash(){
 if(challengeFromUrl()&&s.daily!==challengeDay)popup='daily'
 window.addEventListener('hashchange',()=>{
  const day=challengeFromUrl()
- if(day&&!locked){challengeDay=day;show('daily')}
+ if(day&&!locked&&!fieldView?.busy){challengeDay=day;show('daily')}
 })
 
 
 function save(){
-  try{localStorage.setItem(SAVE,JSON.stringify({profile,s}))}
+  if(loadWarning&&!hasGame)return
+  try{localStorage.setItem(SAVE,JSON.stringify({profile,s:hasGame?s:null}))}
   catch{if(!window.storageWarned){toast('目前無法儲存進度，請保留這個分頁');window.storageWarned=true}}
 }
 function toast(msg){
@@ -94,10 +118,10 @@ function toast(msg){
 }
 function chapter() {return `${s.daily?'挑戰 · ':s.hard?'狂想 · ':''}第${G.numerals[s.act]}樂章`}
 function header(){
- const steps=s.route.map((_,i)=>`<i class="${i===s.step?'here':i<s.step?'past':''}"></i>`).join('')
+ const steps=(s.field?[0,1,2]:s.route).map((_,i)=>`<i class="${i===(s.field?J.progress(s):s.step)?'here':i<(s.field?J.progress(s):s.step)?'past':''}"></i>`).join('')
  return `<header>
    <button class="brand" data-do="help" aria-label="和弦戰紀 · 遊戲指南">${icon('lyre')}<span>和弦戰紀<small>CHORD SAGA</small></span></button>
-   <button class="location" data-do="map" aria-label="樂章地圖" title="查看小節路線"><span>${chapter()}<em>·</em>${G.movements[s.act]}</span><span class="pathdots">${steps}</span></button>
+   <button class="location" data-do="map" aria-label="樂章地圖" title="查看樂章地圖"><span>${chapter()}<em>·</em>${G.movements[s.act]}</span><span class="pathdots">${steps}</span></button>
    <nav><button class="money" data-do="info" aria-label="金幣與收藏">${icon('coin')}${s.coins}</button><span class="vline"></span>
     ${button('map','map','樂章地圖')}${button('help','book','遊戲指南')}${button('audio',profile.sound?'volume':'mute',profile.sound?'關閉聲音':'開啟聲音')}${button('settings','gear','設定')}</nav>
  </header>`
@@ -109,12 +133,12 @@ function stage(){
  const b=s.b,foe=G.intent(s),enemy=s.phase==='reaction'
  return `<section class="scene ${enemy?'responding':''}">
   ${pic('act'+s.act,'backdrop')}
-  <div class="actor bard">${pic('hero')}</div>
+  <div class="actor bard">${pic(s.field?G.roles[s.face].art:'hero')}</div>
   <div class="actor foe ${b.sprite}">${pic(b.sprite)}</div>
   <div class="embers">${Array.from({length:23},(_,i)=>`<i style="left:${(i*37)%100}%;bottom:${i*21%56}%;animation-delay:-${i*.37}s;animation-duration:${4+i%6}s"></i>`).join('')}</div>
   <div class="shadow"></div>
   <div class="hud player">
-    <button class="character" data-do="info"><strong>尋音者</strong><small>${icon('mask')}${G.faces[s.face][0]}${icon('next')}</small></button>
+    <button class="character" data-do="info"><strong>${s.field?G.roles[s.face].name:'尋音者'}</strong><small>${icon('mask')}${s.field?G.roles[s.face].title:G.faces[s.face][0]}${icon('next')}</small></button>
     <div class="life">${icon('heart')}${health(s.hp,s.max)}<b>${s.hp} <em>/ ${s.max}</em></b></div>
   </div>
   <div class="turn"><small>第 ${b.turn} 回合</small><span>${deco} ${enemy?'敵方回合':'你的回合'} ${deco}</span></div>
@@ -153,10 +177,11 @@ function pile(id,title){
 function hint(p){
  if(!p.valid) {
   const foe=p.foe
-  const msg=foe.heavy?'可用 5 ＋ 6 打斷重擊':s.b.turn===1&&!s.wins?'對子、順子或同花可加攻':'組出牌型或和弦可連奏'
+  const msg=foe.heavy?'可用 5 ＋ 6 打斷重擊':s.field?['試試同點數，觸發重奏','四張加 7 攻、3 盾','花色越多，護盾越高'][s.face]:s.b.turn===1&&!s.wins?'對子、順子或同花可加攻':'組出牌型或和弦可連奏'
   return `<span>選 1–4 張牌</span><span class="tipsep">·</span><b>${msg}</b>`
  }
- return `<b>${p.hand!=='散牌'||!p.cadence?p.hand:''}${p.cadence?(' '+p.cadence):''}</b>
+ const trigger=s.field&&(s.face===0?new Set(s.b.selected.map(id=>G.card(s,id).r)).size<s.b.selected.length:s.face===1?s.b.selected.length===4:s.b.selected.length>=1)
+ return `${trigger?'<span class="signature">'+G.roles[s.face].style+'</span>':''}<b>${p.hand!=='散牌'||!p.cadence?p.hand:''}${p.cadence?(' '+p.cadence):''}</b>
  <span>${icon('hit')}攻擊 ${p.hit}</span><span>${icon('shield')}護盾 ${p.block}</span>
  ${p.hit>=s.b.hp?'<b class="finish">可擊破</b>':p.interrupt?'<b class="finish">打斷重擊</b>':p.heal?'回復 '+p.heal:''}`
 }
@@ -196,20 +221,78 @@ function table(){
  </div>`
 }
 function musicScene(){
- const phase=popup==='daily'?'choose':['map','choose'].includes(popup)?popup:s.phase
- Music.scene({phase,act:s.act,type:s.b.type,sprite:s.b.sprite,turn:s.b.turn,danger:s.hp<=s.max*.28||G.intent(s).heavy,face:s.face,volume:profile.volume??.74,sfx:profile.sfx??.85})
+ const phase=home||popup==='daily'?'choose':popup==='map'||s.phase==='field'?'map':s.phase
+ Music.scene({phase,traveller:home||!!s.field,act:home?0:s.act,type:s.b.type,sprite:s.b.sprite,turn:s.b.turn,danger:s.hp<=s.max*.28||G.intent(s).heavy,face:home?face:s.face,volume:profile.volume??.74,sfx:profile.sfx??.85})
+}
+function arrived(id){
+ if(s.phase!=='field')return
+ const p=J.point(s,id)
+ if(!p||!J.active(s,p))return
+ if(p.type==='boss'&&J.progress(s)<2){
+   fieldView.alert('山門未開 · 還要擊敗 '+(2-J.progress(s))+' 隻噪音獸')
+   return
+ }
+ if(['boss','elite'].includes(p.type)){arrivalID=id;show('foe');return}
+ if(G.interact(s,id)){Music.fx('coin');render()}
+}
+function drawHome(){
+ root.className='choosing'
+ Lobby.mount({face,dir,look,hard,asset,icon,button,root,sound:profile.sound,canResume:canResume(),xp:profile.xp})
 }
 function render(full=true){
  document.body.classList.toggle('reduced',!profile.motion)
- if(full){BattleFX.clear();root.innerHTML=header()+stage()+'<section class="table"></section>'}
- $('.table').innerHTML=table()
+ if(full){
+   BattleFX.clear()
+   fieldView?.destroy();fieldView=null
+   root.className=''
+ }
+ if(home)drawHome()
+ else if(s.field&&['field','rest','event','shop'].includes(s.phase)){
+   if(full){
+     root.className='on-road'
+     fieldView=FieldView.mount({s,root,profile,asset,icon,button,save,onArrival:arrived,
+       onEncounter(){if(s.phase==='battle')render()},unlockAudio:audio,toast})
+   }
+ }else{
+   if(full)root.innerHTML=header()+stage()+'<section class="table"></section>'
+   $('.table').innerHTML=table()
+ }
  $('#tooltip').className=''
  drawPanel()
- if(full&&s.phase==='reaction')BattleFX.warn({heavy:s.b.pending.foe.heavy,kind:G.responses(s)[0]?.kind,reduced:!profile.motion})
+ if(!home&&full&&s.phase==='reaction')BattleFX.warn({heavy:s.b.pending.foe.heavy,kind:G.responses(s)[0]?.kind,reduced:!profile.motion})
  save()
 }
-
-
+function beginRun(daily=false){
+ rememberLook()
+ const id=daily?challengeDay%3:face
+ const guide=!daily&&!profile.runs&&!profile.xp
+ s=G.embark(daily?challengeDay:Date.now(),id,daily?0:profile.xp,guide,daily?false:hard,daily?defaultLook(id):look)
+ if(daily)s.daily=challengeDay
+ profile.lastFace=id
+ hasGame=true;home=false;loadWarning=false;face=id;look=s.look.slice()
+ popup=returnTo='';clearChallengeHash();render();audio();Music.chord(1)
+ if(daily)fieldView.alert('每日挑戰 · '+G.roles[id].name)
+}
+function changeModel(act,i){
+ if(act==='outfit')look[0]=i
+ else if(act==='dye')look[1]=i
+ else dir=({down:'right',right:'up',up:'left',left:'down'})[dir]
+ Music.fx('step')
+ if(home){rememberLook();render()}
+ else drawPanel()
+}
+function opponent(){
+ const elite=arrivalID==='elite'
+ const id=elite?'conductor':G.bosses[s.act][0]
+ const name=elite?'無聲指揮家':G.bosses[s.act][1]
+ const supply=elite?'':[['rest','fire','先去營火'],['shop','shop','前往樂器行']].filter(([type])=>J.active(s,J.point(s,type))&&
+   (type!=='shop'||!s.field.shelf||s.field.shelf.some(o=>!o.sold&&o.price<=s.coins))).map(([type,symbol,label])=>
+   `<button data-do="walk" data-spot="${type}">${icon(symbol)}${label}${icon('next')}</button>`).join('')
+ return box(elite?'精英遭遇':'第'+G.numerals[s.act]+'樂章　·　領主',name,
+ `<div class="opponentpic">${pic('act'+s.act,'foeplace')}${pic(id,'foebust')}</div>
+ <p>${elite?'精英會率先使出重擊。戰勝可獲得強化牌與更多金幣，並計入開門所需的兩場勝利。':'擊敗領主，奪回第'+G.numerals[s.act]+'張樂譜碎片。出發前還可以回頭整備。'}</p><p class="balance">生命　${s.hp} / ${s.max}　　牌組　${s.deck.length} 張</p>${supply?`<div class="before-fight">${supply}</div>`:''}`,
+ action('close','稍後再來')+action('engage','迎戰','gold'))
+}
 const iconMap={fight:'hit',event:'star',rest:'fire',elite:'bolt',boss:'crown',shop:'shop'}
 const nodeTitles={fight:'遭遇戰',event:'變奏',rest:'休止符',elite:'精英戰',boss:'領主',shop:'樂器行'}
 function action(a,t,cl='basic',rest=''){return `<button data-do="${a}" class="${cl}" ${rest}>${t}</button>`}
@@ -218,6 +301,11 @@ function box(top,title,body,foot='',kind=''){
  return `<section role="dialog" aria-modal="true" aria-label="${title}" class="box ${kind}">${popup?button('close','close','返回'):''}<div class="kicker">${deco}${top}${deco}</div><h2>${title}</h2>${body}${foot?`<div class="foot">${foot}</div>`:''}</section>`
 }
 function scoreMap(){
+ if(s.field){
+   const go=s.phase==='field'
+   return box(chapter()+'　·　'+G.keys[s.act]+' 大調',G.movements[s.act],FieldView.atlas(s,asset,icon,go),
+    action('close',go?'返回探索':'返回','gold'),'wide atlas-panel')
+ }
  const active=s.phase==='map'&&!popup
  return box(`${chapter()}　·　${G.keys[s.act]} 大調`,G.movements[s.act],`
  <div class="pathnames">${G.movements.map((n,i)=>`<span class="${i===s.act?'now':''}">${i<s.act?'✓ ':''}${n}</span>`).join('')}</div>
@@ -233,20 +321,43 @@ function scoreMap(){
  active?action('deck',icon('cards')+' 牌組 '+s.deck.length)+action('info',icon('heart')+' '+s.hp+' / '+s.max)+action('settings',icon('gear')+' 設定'):action('close','返回戰鬥','gold'),'wide')
 }
 function details(){
+ if(s.field){
+   const role=G.roles[s.face]
+   return box('尋音者　·　'+role.title,role.name,
+   `<p>生命 ${s.hp} / ${s.max}　·　金幣 ${s.coins}　·　樂譜碎片 ${s.fragments} / 4</p>
+   <div class="rules">${row('基礎數值','每次演奏，攻擊 +'+role.power+'，護盾 +'+role.armor+'。')}
+    ${row(role.style,role.skill+role.bonus)}${s.relics.map(k=>row(...G.relics[k])).join('')}
+    ${row('山野合鳴','本章 '+J.noteCount(s)+' / 3 個音符。集滿後，每戰第一回合護盾 +8。')}
+    ${row('共鳴 '+s.b.res,'每 20 共鳴多得 4 金幣，達 50 時獎勵牌附帶強化。')}
+    ${s.b.log?row('上一樂句',s.b.log):''}</div>`,
+    action('deck','我的牌組')+action('wardrobe','行旅造型')+action('xp','樂感成長'))
+ }
  const f=G.faces[s.face]
  return box('SEEKER　·　尋音者',f[0],`<p>生命 ${s.hp} / ${s.max}　·　金幣 ${s.coins}　·　樂譜碎片 ${s.fragments} / 4</p>
   <div class="rules">${row(f[1],f[2])}${row(f[3],f[4])}${s.relics.map(k=>row(...G.relics[k])).join('')}
   ${row('共鳴 '+s.b.res+' / 100','終止式 +15，組成牌型 +10，方塊每張 +4。每 20 共鳴多獲 4 金幣，達 50 時獎勵牌附帶強化。')}
   ${s.b.log?row('上一樂句',s.b.log):''}</div>`,action('deck',icon('cards')+' 我的牌組')+action('xp','樂感成長')+(!s.started&&!s.daily?action('choose','更換面具','gold'):''))
 }
-function faces(){
- return box('OVERTURE　·　指揮家聖殿',quickReset?'展開新旅程':'靈魂面具',`<p>混沌噪音撕裂了始源總譜。選擇你的流派，尋回散落在四個樂章的碎片。</p>
- <div class="tabs mode">${action('normal','原奏',!hard?'active':'')}${action('hard','狂想',hard?'active':'')}</div>
- <p>${hard?'敵人生命提高 28%，傷害提高，擊敗領主只回復 8 點生命。':'原奏難度適合初次冒險。擊敗領主回復 18 點生命。'}</p>
- <div class="offers">${G.faces.map(([name,skill,effect,item,description,id],i)=>`<button class="offer" data-do="face" data-index="${i}">${pic('music'+id)}<strong>${name}</strong><b>${skill}</b><span>${effect}</span><span>${item} · ${description}</span></button>`).join('')}</div>`,s.started&&!['won','lost'].includes(s.phase)?'選擇面具後會取代目前的冒險，已獲得的樂感會保留。':'','wide')
+function starter(){
+ const role=J.roles[face]
+ const deck=G.starters[face],groups=new Map()
+ for(const [r,suit] of deck){
+   if(!groups.has(r))groups.set(r,[])
+   groups.get(r).push(suit)
+ }
+ const tactic=[
+   '同點數的兩張牌就能啟動重奏。先找兩張 5，再配 A，攻擊與護盾可以一起提高。',
+   '四張滿奏最能發揮戰鼓的威力。10 適合搶攻，敵人準備重擊時可找 5 配 K。',
+   '把不同花色放進同一手牌，護盾最多能再加 8。手上有四張 6 的組牌潛力，也可留下 6 打斷下一次重擊。'
+ ][face]
+ const rows=[...groups].sort((a,b)=>a[0]-b[0]).map(([r,suits])=>
+   `<div><b>${G.ranks[r]}</b><span>${G.catalog[r][0]}</span><i>${suits.sort().map(n=>`<em class="suit-${n}">${G.suits[n]}</em>`).join('')}</i></div>`).join('')
+ return box('起始牌組　·　'+deck.length+' 張',role.name+' · '+role.style,
+   `<p>${tactic}</p><div class="starter-list">${rows}</div>`,action('close','返回選角','gold'))
 }
 function guide(){
- const gs=['戰鬥','撲克牌型','和弦牌','操作']
+ const fieldMode=home||s.field
+ const gs=['戰鬥','撲克牌型','和弦牌','操作',...(fieldMode?['探索']:[])]
  const pages=[
  row('四拍樂句','六張手牌中任選 1–4 張，點「演奏」。不必排順序，遊戲會自動判定牌型與和弦。按「推薦選牌」可以快速挑牌，再自行調整。')+
  row('完全終止','5 或 Q 配上 A 或 8，追加 15 點傷害和 10 點護盾。')+
@@ -260,15 +371,22 @@ function guide(){
  row('四張連號','順子 +22，順序不限。A 可接 2 或 K，例如 A234、JQKA。')+
  row('四張同花','同花 +26，同花順 +56 傷害。只計最高牌型。')+
  row('花色效果','♠ 黑桃傷害 +2，♥ 紅心護盾 +2，♦ 方塊共鳴 +4，♣ 梅花傷害與護盾各 +1。已計入牌面。')+
- row('試奏','第一局選 3、4、5、6 可同時組成順子與阻礙進行。攻擊 61，護盾 8。'),
+ row('試奏','選 3、4、5、6 可同時組成順子與阻礙進行。角色和花色也會影響數值。'),
  G.catalog.slice(1).map(([title,degree,,hit,def,beats,info],i)=>row(G.ranks[i+1]+' · '+degree+' '+title,'基礎攻擊 '+hit+'、護盾 '+def+'。'+info+'。')).join(''),
  row('編排','點擊手牌選取，或向上滑動手牌。再點一次或往下滑可撤回。')+
  row('換牌','先選 1 至 4 張，再按換牌。每回合可免費換一次，不會結束回合。')+
  row('鍵盤','1–6 選牌，S 推薦，空白鍵演奏，R 換牌，Esc 清空或返回。敵方回合用 1、2 應對。')+
  row('看牌','滑鼠停在卡上可看詳情。手機長按看牌。點擊兩側牌堆可查看牌張。')+
- row('存檔','每次行動後自動保存在此瀏覽器。可在設定中匯出存檔，再於其他裝置載入。')
+ row('存檔','每次行動後自動保存在此瀏覽器。可在設定中匯出存檔，再於其他裝置載入。'),
+ row('移動','方向鍵或 WASD 行走。也可以點擊地面、按住手機方向鍵，或點地圖上的目的地。按任一方向可中斷帶路。')+
+ row('鳴音草','在有草葉標記的草叢中連走 2 至 4 步就會遇敵。小路安全。每章擊敗兩隻敵人後，草叢就會平靜，山門也會開啟。')+
+ row('精英','挑戰無聲指揮家可獲得強化牌。這場戰鬥也算在開門所需的兩場勝利內。')+
+ row('沿途整備','按 E 或點地標互動。每章可以在營火休養一次、拜訪一位旅人，樂器行可重訪。')+
+ row('拾取音符','每枚可獲 8 金幣。集齊本章三枚音符，之後每場第一回合多 8 護盾。')+
+ row('地圖','按 M 查看地圖。點「帶路」可走到最近的鳴音草，打完兩場就會帶你到山門。')+
+ row('裝扮','點擊左上角角色，再點「行旅造型」更換服裝和衣色。造型不影響數值。')
  ]
- return box('CODEX　·　樂律手冊','遊戲指南',`<div class="tabs">${gs.map((t,i)=>action('tab',t,i===guideTab?'active':'',`data-index="${i}"`)).join('')}</div><div class="rules">${pages[guideTab]}</div>`,action('close','返回','gold'))
+ return box('CHORD SAGA　·　樂律手冊','遊戲指南',`<div class="tabs">${gs.map((t,i)=>action('tab',t,i===guideTab?'active':'',`data-index="${i}"`)).join('')}</div><div class="rules">${pages[guideTab]}</div>`,action('close','返回','gold'))
 }
 function cardList(){
  const target=popup==='target'?s.choices[pickIndex]:null
@@ -295,9 +413,9 @@ function offers(){
    loot:['MOVEMENT RESOLVED　·　'+G.keys[s.act]+' 大調',b.type==='boss'?'樂譜碎片入手':'戰鬥勝利',`擊破${b.name}　·　金幣 +${s.prize?.coins}（共鳴 +${s.prize?.extra}）　·　樂感 +${s.prize?.xp}`],
    event:['VARIATION　·　變奏',...(G.events[s.event]||[])],
    rest:['REST　·　休止符','篝火旁的休止符','餘燼未熄。你可以在這裡休養，或整理一次樂譜。'],
-   shop:['ATELIER　·　樂器行','山間樂器行','可購買多件物品，離開後將前往下一小節。']
+   shop:['ATELIER　·　樂器行','山間樂器行',s.field?'本章可多次回來，已售出的商品不會補貨。':'可購買多件物品，離開後將前往下一小節。']
  })[phase]
- const skip=phase==='loot'?'跳過，領取 12 金幣':phase==='shop'?'離開樂器行':'繼續前進'
+ const skip=phase==='loot'?'跳過，領取 12 金幣':phase==='shop'?'離開樂器行':s.field?'稍後再來':'繼續前進'
  return box(top,title,`<p>${desc}</p><p class="balance">生命 ${s.hp} / ${s.max}　　 金幣 ${s.coins}　　 牌組 ${s.deck.length}</p>
  <div class="offers">${s.choices.map((o,i)=>{
  const [title,body,id]=offerText(o)
@@ -307,29 +425,34 @@ function offers(){
 }
 function drawPanel(){
  let html=''
- const phase=popup||s.phase
+ const phase=popup||(home?'home':s.phase)
  switch(phase){
  case 'help':html=guide();break
+ case 'starter':html=starter();break
  case 'daily':html=challengePanel();break
  case 'map':html=scoreMap();break
  case 'info':html=details();break
- case 'choose':html=faces();break
+ case 'foe':html=opponent();break
+ case 'wardrobe':html=box('行旅造型',G.roles[s.face].name,Lobby.edit(face,look,dir,icon)+'<p>點擊人物可以轉向。衣裝只改變地圖上的像素人物。</p>',action('close','取消')+action('wear','換上','gold'),'fitting');break
+ case 'replace':html=box('新的旅程','重新出發？','<p>目前的旅程將由新角色取代，已獲得的樂感與每日紀錄會保留。</p>',action('close','返回')+action('replace-ok','重新出發','gold'));break
  case 'draw':case 'discard':case 'deck':case 'target':html=cardList();break
  case 'loot':case 'event':case 'shop':case 'rest':html=offers();break
  case 'xp':html=box('MASTERY　·　樂感成長','累積樂感　'+profile.xp,`<p>每次獲勝立即記入樂感，已解鎖的能力從下一次冒險生效。</p><div class="rules">${G.xpLevels.map(([v,n,d])=>row((profile.xp>=v?'✓ ':v+' · ')+n,d)).join('')}</div>`,action('close','返回'));break
- case 'settings':html=box('CHORD SAGA　·　和弦戰紀','設定',`<div class="setlist">
+ case 'settings':html=box('山海行旅　·　3.0','設定',`<div class="setlist">
   ${action('audio','聲音　'+(profile.sound?'開':'關'))}${action('motion','動態效果　'+(profile.motion?'開':'關'))}
   ${action('help','遊戲指南')}${action('xp','樂感成長　'+profile.xp)}
   ${action('daily','每日挑戰')}${action('share','複製試玩網址')}
-  ${action('export','匯出存檔')}${action('import','匯入存檔')}<input type="file" accept=".json,application/json" hidden id="loadfile">
- </div><div class="mixers">${['volume','sfx'].map((k,i)=>`<label>${i?'音效':'配樂'}<input type="range" min="0" max="100" value="${Math.round((profile[k]??(i?.85:.74))*100)}" data-volume="${k}"><output>${Math.round((profile[k]??(i?.85:.74))*100)}</output></label>`).join('')}</div><p>旅程編號　${s.seed}　·　最高傷害　${profile.best}</p>`,action('new','重新開始')+action('close','繼續','gold'));break
+  ${hasGame?action('export','匯出存檔'):'<button class="basic" disabled>尚無存檔</button>'}${action('import','匯入存檔')}<input type="file" accept=".json,application/json" hidden id="loadfile">
+ </div><div class="mixers">${['volume','sfx'].map((k,i)=>`<label>${i?'音效':'配樂'}<input type="range" min="0" max="100" value="${Math.round((profile[k]??(i?.85:.74))*100)}" data-volume="${k}"><output>${Math.round((profile[k]??(i?.85:.74))*100)}</output></label>`).join('')}</div><p>${hasGame?'旅程編號　'+s.seed+'　·　':''}最高傷害　${profile.best}</p>`,(home?'':action('new','選擇新角色'))+action('close',home?'返回':'繼續','gold'));break
  case 'won':case 'lost':{
    const won=phase==='won'
-   html=box(won?'FINALE　·　終章':'DA CAPO　·　再起',won?'始源總譜重現':'樂聲漸息',`<p>${won?'火之祭壇上，月琴與古鍵琴合奏出最後的終止式。樂律界再次聽見了自己的聲音。':'你的樂句止於'+G.movements[s.act]+'。失去的牌會隨風散去，學會的旋律仍在。'}</p><div class="summary">${s.daily?row('每日挑戰',dateLabel(s.daily)+(profile.dailyBest?.[s.daily]?' · 最佳 '+profile.dailyBest[s.daily]+' 回合':'')):''}${row('樂譜碎片',s.fragments+' / 4')}${row('擊破敵人',s.wins+' 場　·　'+s.totalTurns+' 回合')}${row('最高傷害',s.highest)}${row('本次樂感','+'+s.earned+'　·　累積 '+profile.xp)}</div>`,action('xp','查看成長')+action('daily',s.daily?'重試挑戰':'每日挑戰')+action('new','再啟旅程','gold'));break
+   html=box(won?'FINALE　·　終章':'DA CAPO　·　再起',won?'始源總譜重現':'樂聲漸息',`<p>${won?'火之祭壇上，四方的樂器合奏出最後的終止式。樂律界再次聽見了自己的聲音。':'你的樂句止於'+G.movements[s.act]+'。失去的牌會隨風散去，學會的旋律仍在。'}</p><div class="summary">${s.daily?row('每日挑戰',dateLabel(s.daily)+(profile.dailyBest?.[s.daily]?' · 最佳 '+profile.dailyBest[s.daily]+' 回合':'')):''}${s.field?row(G.roles[s.face].name,'行走 '+s.walked+' 步 · 拾取 '+s.melody+' 個音符'):''}${row('樂譜碎片',s.fragments+' / 4')}${row('擊破敵人',s.wins+' 場　·　'+s.totalTurns+' 回合')}${row('最高傷害',s.highest)}${row('本次樂感','+'+s.earned+'　·　累積 '+profile.xp)}</div>`,action('xp','查看成長')+action('daily',s.daily?'重試挑戰':'每日挑戰')+action('new','再啟旅程','gold'));break
  }
  }
  panel.innerHTML=html?`<div class="veil">${html}</div>`:''
  root.inert=!!html||locked
+ fieldView?.pause(!!html||locked)
+ Lobby.animate(profile.motion)
  musicScene()
 }
 
@@ -339,6 +462,8 @@ function dismissToast(){
  $('#popup').className=''
 }
 function show(id){
+ if(id==='help')guideTab=home||s.phase==='field'?4:0
+ if(id==='wardrobe'){face=s.face;look=s.look.slice();dir='down'}
  dismissToast()
  returnTo=popup && ['settings','info'].includes(popup)?popup:''
  popup=id
@@ -350,7 +475,7 @@ function close(){
  popup=returnTo;returnTo=''
  drawPanel()
 }
-function audio(){Music.enable(profile.sound,s.act,s.face)}
+function audio(){Music.enable(profile.sound,home?0:s.act,home?face:s.face)}
 function chooseCard(id) {
  dismissToast()
  const b=s.b
@@ -430,11 +555,16 @@ function suggest(){
 
 
 function applyReward(index,id){
- const shop=s.phase==='shop',healing=s.choices[index]?.type==='heal'
+ const shop=s.phase==='shop',healing=s.choices[index]?.type==='heal',oldAct=s.act,wasLoot=s.phase==='loot'
  if(!G.take(s,index,id)){toast('無法選擇此項目');return}
  popup=returnTo=''
  Music.fx(healing?'heal':shop?'coin':'combo')
  render()
+ if(fieldView&&s.phase==='field'&&wasLoot){
+   if(oldAct!==s.act)fieldView.alert('第'+G.numerals[s.act]+'樂章　·　'+G.movements[s.act])
+   else if(J.progress(s)===2)fieldView.alert(J.active(s,J.point(s,'rest'))&&s.hp<s.max*.7?'山門已開 · 建議先到營火休養':'山門已開　·　準備迎戰'+G.bosses[s.act][1])
+   else fieldView.alert('戰鬥勝利　·　再擊敗 1 隻噪音獸')
+ }
  if(shop&&index>=0)toast('已購得，還剩 '+s.coins+' 金幣')
 }
 function exportFile(){
@@ -449,27 +579,27 @@ async function importFile(f){
    const raw=await f.text(), data=JSON.parse(raw)
    const t=data.s,z=data.profile
    if(/[<>"&]/.test(JSON.stringify(data).replace(/"/g,''))||raw.includes('\\"')||raw.includes('\\u'))throw Error()
-   if(!['battle','reaction','won','lost','event','shop','map','rest','loot'].includes(t.phase)||!t.b||!Array.isArray(t.deck)||t.deck.length>50||!t.deck.every(c=>Number.isInteger(c.id)&&G.catalog[c.r]&&G.suits[c.s])||!G.faces[t.face]||!G.movements[t.act]||!Number.isFinite(z.xp)||!Array.isArray(t.route)||!Array.isArray(t.relics)||!t.relics.every(k=>G.relics[k]))throw Error()
+   if(!['field','battle','reaction','won','lost','event','shop','map','rest','loot'].includes(t.phase)||!t.b||!Array.isArray(t.deck)||t.deck.length>50||!t.deck.every(c=>Number.isInteger(c.id)&&G.catalog[c.r]&&G.suits[c.s])||!G.faces[t.face]||!G.movements[t.act]||!Number.isFinite(z.xp)||!Array.isArray(t.route)||!Array.isArray(t.relics)||!t.relics.every(k=>G.relics[k]))throw Error()
    G.restore(t)
    G.preview(t)
    if(t.phase==='reaction'&&G.responses(t).length!==2)throw Error()
    if(t.daily!==undefined && (!Number.isInteger(t.daily)||t.daily!==t.seed||t.daily<20000101||t.daily>20991231))throw Error()
    if(z.dailyBest!==undefined && (!z.dailyBest||typeof z.dailyBest!=='object'||Array.isArray(z.dailyBest)||!Object.entries(z.dailyBest).every(([d,v])=>/^20[0-9]{6}$/.test(d)&&Number.isInteger(v)&&v>0)))throw Error()
    if(!confirm('匯入後將取代目前的旅程，並保留兩份存檔中較高的累積樂感。'))return
-   const previous=s,oldProfile=profile
+   const previous=s,oldProfile=profile,oldHome=home,oldHasGame=hasGame
    try {
      s=t;z.xp=Math.max(z.xp,profile.xp)
      for(const [day,turns] of Object.entries(profile.dailyBest||{})){
        z.dailyBest??={}
        z.dailyBest[day]=Math.min(z.dailyBest[day]||Infinity,turns)
      }
-     profile=z;popup=returnTo='';render();audio()
-   } catch {s=previous;profile=oldProfile;popup='settings';render();throw Error()}
+     profile=z;face=s.face;look=s.look?.slice()||defaultLook(face);hasGame=true;home=false;popup=returnTo='';render();audio()
+   } catch {s=previous;home=oldHome;hasGame=oldHasGame;profile=oldProfile;popup='settings';render();throw Error()}
    toast('存檔已載入')
  } catch{toast('無法讀取這份存檔，請選擇遊戲匯出的 JSON 檔。')}
 }
 function doAction(act,el){
- if(locked)return
+ if(locked||fieldView?.busy)return
  dismissToast()
  const d=el?.dataset||{},id=Number(d.id),i=Number(d.index)
  $('#tooltip').className=''
@@ -490,22 +620,35 @@ function doAction(act,el){
  case 'import':$('#loadfile').click();break
  case 'close':close();break
  case 'tab':guideTab=i;drawPanel();break
- case 'normal':case 'hard':hard=act==='hard';drawPanel();break
- case 'daily':challengeDay=s.daily||today();show('daily');break
+ case 'normal':case 'hard':hard=act==='hard';render();break
+ case 'daily':challengeDay=!home&&s.daily||today();show('daily');break
  case 'today':challengeDay=today();clearChallengeHash();drawPanel();break
- case 'daily-start':
-   s=G.fresh(challengeDay,challengeDay%3,0,false,false)
-   s.daily=challengeDay
-   popup=returnTo='';quickReset=hard=false;clearChallengeHash();audio();Music.chord(1);render()
-   toast('每日挑戰 · '+G.faces[s.face][0]);break
+ case 'daily-start':beginRun(true);break
  case 'daily-link':copyLink(true);break
  case 'share':copyLink();break
- case 'new':hard=!!s.hard;quickReset=true;show('choose');break
- case 'choose':hard=!!s.hard;quickReset=false;show('choose');break
+ case 'new':case 'choose':
+   face=s.face;hard=!!s.hard;dir='down';look=s.look?.slice()||defaultLook(face)
+   popup=returnTo='';home=true;render();break
  case 'face':
-   clearChallengeHash()
-   s=quickReset?G.fresh(Date.now(),i,profile.xp,false,hard):G.fresh(s.seed,i,s.xp,s.guide,hard)
-   popup=returnTo='';quickReset=false;audio();Music.chord(1);render();toast(G.faces[i][0]+' · '+G.faces[i][1]);break
+   face=i;look=defaultLook(face);render();Music.chord([1,5,6][face])
+   break
+ case 'outfit':case 'dye':case 'turn-model':changeModel(act,i);break
+ case 'wear':
+   s.look=look.slice();rememberLook();popup=returnTo='';render();break
+ case 'start':if(canResume())show('replace');else beginRun();break
+ case 'replace-ok':beginRun();break
+ case 'resume':
+   if(hasGame){home=false;face=s.face;look=s.look?.slice()||defaultLook(face);popup=returnTo='';render()}
+   break
+ case 'interact':fieldView?.interact();break
+ case 'walk':
+   if(popup==='map'||popup==='foe'){popup=returnTo='';drawPanel()}
+   fieldView?.walk(d.spot)
+   break
+ case 'guide-to':if(s.phase==='field')fieldView?.walk(J.goal(s).id);break
+ case 'engage':
+   if(G.interact(s,arrivalID)){popup=returnTo='';Music.fx('incoming');render()}
+   break
  case 'go':
    if(G.travel(s,d.type)){audio();Music.tone(62,0);Music.tone(69,.1);render()}
    break
@@ -517,7 +660,7 @@ function doAction(act,el){
  }
  case 'target':if(popup==='target')applyReward(pickIndex,id);break
  case 'skip':applyReward(-1);break
- case 'map':case 'help':case 'settings':case 'draw':case 'discard':case 'info':case 'deck':case 'xp':show(act);break
+ case 'starter':case 'map':case 'help':case 'settings':case 'draw':case 'discard':case 'info':case 'deck':case 'xp':case 'wardrobe':show(act);break
  }
 }
 let suppressUntil=0
@@ -536,10 +679,30 @@ document.addEventListener('input',e=>{
 })
 document.addEventListener('change',e=>{if(e.target.id==='loadfile')importFile(e.target.files[0])})
 document.addEventListener('keydown',e=>{
- if(locked||e.metaKey||e.altKey||e.ctrlKey||e.repeat)return
+ if(locked||fieldView?.busy||e.metaKey||e.altKey||e.ctrlKey)return
+ if(!popup&&!home&&fieldView&&fieldView.key(e))return
+ if(e.repeat)return
+ const focused=e.target.closest('button')&&e.target.matches(':focus-visible')
+ if(home&&!popup){
+   if(['1','2','3','ArrowLeft','ArrowRight'].includes(e.key)){
+     const index=e.key==='ArrowLeft'?(face+2)%3:e.key==='ArrowRight'?(face+1)%3:Number(e.key)-1
+     e.preventDefault();doAction('face',{dataset:{index}});return
+   }
+   if(e.key==='Enter'&&!focused){e.preventDefault();doAction('start')}
+   if(e.key==='Escape'&&canResume())doAction('resume')
+   return
+ }
+ if(!popup&&s.phase==='field'){
+   if(['e','E',' ','Enter'].includes(e.key)&&(!focused||e.key.toLowerCase()==='e')){e.preventDefault();doAction('interact')}
+   else if(e.key.toLowerCase()==='m')doAction('map')
+   else if(e.key==='Escape')doAction('settings')
+   else if(e.key==='?')doAction('help')
+   return
+ }
+ if(popup==='map'&&e.key.toLowerCase()==='m'){close();return}
  if(e.key==='Escape') {
    if(popup)close()
-   else if(s.phase==='battle')doAction('clear')
+   else if(!home&&s.phase==='battle')doAction('clear')
    return
  }
  if(!popup&&s.phase==='reaction'){
@@ -605,5 +768,6 @@ function drop(e){
 }
 document.addEventListener('pointerup',drop);document.addEventListener('pointercancel',drop)
 render()
+if(loadWarning)toast('舊存檔無法載入，原檔將保留至你開始新旅程。')
 })()
 
