@@ -84,7 +84,13 @@ window.BattleFX = (() => {
     const d = Math.min(16,a.u*.035)*(hard?1:.65)
     const move = (x,y)=>({translate:(dir*x*d)+'px '+(y*d)+'px'})
     const target = a.scene.querySelector(right?'.actor.foe':'.actor.bard')
-    motion(a,target,[move(0,0),move(1,-.22),move(.64,.04),move(.21,-.03),move(0,0)],235)
+    const stagger=hard?67:36
+    motion(a,target,[move(0,0),{...move(.21,-.01),offset:.045},{...move(.21,-.01),offset:stagger/295},
+      {...move(1.25,-.26),offset:.38},move(.59,.04),move(.14,-.03),move(0,0)],295)
+    const art=target?.querySelector('img')
+    const glow=right?'#f7cf7e':'#e04921'
+    motion(a,art,[{filter:'brightness(1)'},{filter:'brightness(2.1) sepia(.42) drop-shadow(0 0 7px '+glow+')',offset:.1},
+      {filter:'brightness(1.47) drop-shadow(0 0 4px '+glow+')',offset:.34},{filter:'brightness(1)'}],hard?228:166)
     const back = a.scene.querySelector('.backdrop')
     const shake = [move(0,0),move(-.31,-.12),move(.2,.12),move(-.13,.03),move(.06,-.06),move(0,0)]
     motion(a,back,shake.map((f,i)=>({...f,scale:i===0||i===5?'1':'1.022'})),205)
@@ -383,7 +389,7 @@ window.BattleFX = (() => {
     const a=mount(!!p.reduced||document.hidden)
     if(!a)return Promise.resolve()
     if(!a.ctx)a.quiet=true
-    const duration=a.quiet?200:ms
+    const duration=a.quiet?(p.fast?119:204):p.fast?Math.round(ms*.62):ms
     return new Promise(resolve=>{
       a.resolve=resolve
       const t0=performance.now()
@@ -400,7 +406,10 @@ window.BattleFX = (() => {
         if(!a.quiet){
           a.ctx.clearRect(0,0,a.w,a.h)
           a.ctx.globalCompositeOperation='lighter'
-          draw(a,t)
+          // Hold the leading contour very briefly on impact. Events stay on
+          // wall time so the soundtrack and chosen response never repeat.
+          const stop=events[0][0],hold=p.fast?.028:p.finale?.085:.049
+          draw(a,t<stop?t:t<stop+hold?stop:stop+(t-stop-hold)*(1-stop)/(1-stop-hold))
         }
         a.frame=requestAnimationFrame(step)
       }
@@ -414,10 +423,158 @@ window.BattleFX = (() => {
     try{p.onImpact?.(kind)}catch(error){console.error('BattleFX audio callback',error)}
   }
   const value=x=>Math.max(0,Number(x)||0)
+  const palettes=['#72ffcf','#ff7645','#d39aff','#8cbdff','#4eedf6']
+  function spell(a,p,from,to,t,strong){
+    if(!Number.isInteger(p.maestro)){melody(a,from,to,t/.615,strong);return}
+    const {ctx:c,u,y}=a
+    const id=p.maestro,tint=palettes[id],amp=p.finale?1.15:1
+    const head=span(t,.046,.394)**1.23
+    const tail=span(t,.24,.76)**1.4
+    const fade=span(t,.017,.093)*(1-span(t,.435,.79))
+    const x=q=>from+(to-from)*q
+    if(p.finale&&t<.77){
+      const lift=arc(span(t,0,.77))
+      rosette(c,(from+to)/2,y,u*(.18+ease(t)*.32),tint,lift*.72,t*.74)
+      glow(c,(from+to)/2,y,u*.72,tint,lift*.26)
+    }
+    if(t<.76){
+      if(id===0){
+        // Two independent five-line voices, offset by half a wave.
+        for(const voice of [-1,1]){
+          const shape=(q,k)=>[x(q),y+u*(voice*.18*Math.sin(q*3*Math.PI)*Math.sin(q*Math.PI)+k*.013*(1-.75*q))+.04*u*(1-q)]
+          const pathTint=voice===1?gold:tint
+          for(let k=-2;k<=2;k++){
+            const points=Array.from({length:47},(_,i)=>shape(tail+(head-tail)*i/46,k))
+            line(c,points,pathTint,u*.015,fade*.14)
+            line(c,points,k?pathTint:white,Math.max(1,u*.0037),fade*.84)
+          }
+          for(let j=1;j<9;j++){
+            const q=(j+t*.86)/10
+            if(q>=head||q<tail)continue
+            const [hx,hy]=shape(q,j%3-1)
+            note(c,hx,hy,u*.057,.15+voice*.19,pathTint,fade)
+          }
+        }
+      }else if(id===1){
+        // Brass shock fronts travel on a jagged hot core.
+        for(let k=-1;k<=1;k++){
+          const pts=[]
+          for(let i=0;i<=31;i++){
+            const q=tail+(head-tail)*i/31,jag=(noise(91+i*7+k*562)-.5)*.114
+            const dy=(jag+k*.104)*Math.sin(q*Math.PI)
+            pts.push([x(q),y+dy*u])
+          }
+          line(c,pts,tint,u*.045,.21*fade)
+          line(c,pts,k?gold:white,u*(k?.005:.012),fade)
+        }
+        for(let j=0;j<4;j++){
+          const q=head-.14*j
+          if(q<=tail)continue
+          c.save();c.translate(x(q),y);c.scale(.38,1)
+          orbit(c,0,0,u*(.14+j*.024)*amp,j%2?gold:white,Math.max(1,u*.006),.82*fade,-1.95,1.95)
+          c.restore()
+        }
+      }else if(id===2){
+        // Each key follows its own ballistic arc before the last octave strike.
+        const count=Math.max(2,p.voices||0)
+        for(let k=0;k<count;k++){
+          const h=clamp(head-k*.066+span(t,.394,.612)*k*.066),end=clamp(tail-k*.05)
+          if(h<=0)continue
+          const lane=(k-(count-1)/2)*.093
+          const path=q=>[x(q),y+u*(lane*Math.sin(Math.PI*q)-.133*Math.sin(q*Math.PI*1.3)*(1-q))]
+          const pts=Array.from({length:22},(_,i)=>path(end+(h-end)*i/21))
+          line(c,pts,tint,u*.027,fade*.17);line(c,pts,k%2?tint:white,u*.005,fade)
+          const [px,py]=path(h)
+          star(c,px,py,u*.11,white,fade,.61)
+          glow(c,px,py,u*.16,tint,fade*.87)
+          for(let j=1;j<=10;j++){
+            const q=j/11
+            if(q<=end||q>=h)continue
+            const [ax,ay]=path(q)
+            c.save();c.translate(ax,ay);c.rotate(.26)
+            c.globalAlpha=.7*fade;c.fillStyle=j%3===0?tint:white
+            c.fillRect(-u*.014,-u*.039,u*.028,u*(j%3===0?.054:.082));c.restore()
+          }
+        }
+      }else if(id===3){
+        // Silver crescent with falling blue petals.
+        const hx=x(head),hy=y-.12*u*Math.sin(head*Math.PI)
+        for(let k=-2;k<=2;k++){
+          const pts=[]
+          for(let i=0;i<=36;i++){
+            const q=tail+(head-tail)*i/36
+            pts.push([x(q),y-u*Math.sin(q*Math.PI)*(.12+.022*k)])
+          }
+          line(c,pts,k===0?white:tint,u*(k===0?.008:.003),fade*.88)
+        }
+        const r=u*(.13+.045*Math.sin(t*8))*amp
+        c.save();c.translate(hx,hy);c.rotate(-.55+t*1.2)
+        c.beginPath();c.moveTo(0,-r)
+        c.bezierCurveTo(1.28*r,-.4*r,1.23*r,.81*r,-.24*r,r)
+        c.bezierCurveTo(.64*r,.51*r,.64*r,-.41*r,0,-r)
+        c.globalAlpha=fade;c.fillStyle=white;c.fill();c.restore()
+        glow(c,hx,hy,r*1.55,tint,fade*.76)
+        for(let i=0;i<24;i++){
+          const q=noise(i+311)
+          if(q>head||q<tail)continue
+          const px=x(q),py=y-u*.1*Math.sin(q*Math.PI)+u*(noise(i+214)-.5)*.35+u*t*.13
+          c.save();c.globalAlpha=.78*fade;c.fillStyle=i%3?tint:white;c.beginPath()
+          c.ellipse(px,py,u*.019,u*.007,i*t,0,tau);c.fill();c.restore()
+        }
+      }else{
+        // Refracted strands curl into a breaking wave.
+        const colors=['#72ffd4','#99b5ff','#ffe696','#55dcff']
+        for(let k=0;k<8;k++){
+          const pts=[]
+          for(let j=0;j<=40;j++){
+            const q=tail+(head-tail)*j/40
+            const yy=Math.sin(q*7-7*t+k*.48)*Math.sin(q*Math.PI)*u*.178
+            pts.push([x(q),y+yy])
+          }
+          line(c,pts,colors[k%4],u*.029,fade*.095);line(c,pts,colors[k%4],u*.004,fade*.84)
+        }
+        for(let j=0;j<28;j++){
+          const q=noise(390+j)
+          if(q>head||q<tail)continue
+          const yy=y+u*(.29*Math.sin(q*7-7*t)*Math.sin(q*Math.PI)+noise(492+j)*.11)
+          orbit(c,x(q),yy,u*(.005+.015*noise(712+j)),colors[j%4],1.33,.82*fade)
+        }
+      }
+      glow(c,x(head),y,u*.22*amp,tint,fade*.83)
+      star(c,x(head),y,u*.135*amp,white,fade,.67)
+    }
+    if(t>=.394){
+      const q=span(t,.394,1)
+      const speed=ease(q)
+      if(id===2||id===0){
+        const count=Math.min(id?4:3,Math.max(1,p.voices||0))
+        for(let j=0;j<count;j++){
+          const f=span(q,j*.092,j*.092+.42)
+          const cx=to+u*(j%2?.07:-.08)
+          const mark=[[cx-u*.155,y+(j%2?-1:1)*u*.2],[cx+u*.155,y+(j%2?1:-1)*u*.2]]
+          line(c,mark,tint,u*.025,arc(f)*.53)
+          line(c,mark,white,u*.006,arc(f))
+        }
+      }else if(id===1){
+        for(let j=0;j<3;j++){
+          const q1=span(q,j*.073,1)
+          const h=u*ease(q1)*.49
+          orbit(c,to,y,h,tint,u*.009,(1-q1)**2)
+        }
+      }else if(id===3){
+        orbit(c,to,y,u*(.1+.25*speed),tint,1.7,(1-q)**1.5,-1.67+q,3.1+q)
+      }else{
+        for(let k=0;k<3;k++){
+          c.save();c.translate(to,y+u*(.06+k*.06));c.scale(1,.2)
+          orbit(c,0,0,u*(.1+.51*speed),tint,2.3,(1-q)**1.5);c.restore()
+        }
+      }
+    }
+  }
   function cast(p={}){
     const hit=value(p.hit), block=value(p.block), heal=value(p.heal)
-    const strong=!!(p.kill||p.cadence||p.combo>=2)
-    const ms=strong?780:710
+    const strong=!!(p.kill||p.cadence||p.combo>=2||p.finale||p.crack)
+    const ms=p.finale?876:strong?732:640
     const prepare=a=>{
       const d=Math.min(11,a.u*.04)
       motion(a,a.scene.querySelector('.actor.bard'),[
@@ -428,7 +585,7 @@ window.BattleFX = (() => {
       if(hit){
         impact(p,'hit')
         recoil(a,true,strong)
-        const label=p.kill?'擊破':p.combo>=2?p.combo+' 連奏':''
+        const label=p.kill?'擊破':p.crack?'擊中弱點':p.finale?'終奏':p.combo>=2?p.combo+' 連奏':''
         number(a,78,30,'gold',label,'−'+hit,false,ms*.60)
       }else impact(p,heal?'heal':'block')
       if(heal)number(a,22,block?48:34,'heal','回復','+'+heal,true,ms*.60)
@@ -442,11 +599,19 @@ window.BattleFX = (() => {
       star(c,from,y+u*.09,u*.18,white,pulse,.19+t)
       if(strong)rosette(c,from,y+u*.09,u*(.09+.11*t),gold,pulse,t)
       if(hit){
-        melody(a,from,rx,t/.615,strong)
-        burst(a,rx,y,(t-.394)/.606,gold,strong)
+        spell(a,p,from,rx,t,strong)
+        burst(a,rx,y,(t-.394)/.606,palettes[p.maestro]||gold,strong)
       }
       if(heal)recover(a,lx,y,t)
-      if(block)guard(a,lx+u*.247,y,(t-.12)/.88,strong)
+      if(block){
+        if(Number.isInteger(p.maestro)){
+          // A reserve shield rises after the strike. A real parry, on the
+          // enemy beat, uses the larger disc and the full reflection flare.
+          c.save();c.globalAlpha=.78
+          guard(a,lx+u*.234,y+u*.06,(t-.405)/.595,false)
+          c.restore()
+        }else guard(a,lx+u*.247,y,(t-.12)/.88,strong)
+      }
     })
   }
   function enemy(p={}){
@@ -455,7 +620,7 @@ window.BattleFX = (() => {
     const selfHeal=value(p.enemyHeal!==undefined || p.kind!=='heal'?p.heal:0)
     const heavy=p.kind==='heavy',stop=p.kind==='interrupt',restore=p.kind==='heal'
     const deflect=!!(blocked||p.perfect||(!damage&&!stop&&!restore))
-    const ms=stop?720:restore?765:reflected?1060:heavy?955:845
+    const ms=stop?697:restore?689:reflected?1006:heavy?910:774
     const target=a=>a.lx+(deflect&&!damage?a.u*.39:0)
     const at=stop?.302:restore?.31:reflected?.356:.412
     const pursue=p.id==='pursue'||(restore&&reflected>0)
@@ -491,6 +656,9 @@ window.BattleFX = (() => {
         }else impact(p,'block')
         if(deflect){
           const label=p.perfect?'完美格擋':'格擋'
+          if(p.perfect&&!a.quiet){
+            motion(a,a.scene.querySelector('.actor.bard img'),[{filter:'none'},{filter:'brightness(1.42) drop-shadow(0 0 14px #84ffea)',offset:.19},{filter:'none'}],285)
+          }
           number(a,damage?27:22,damage?55:33,'jade',blocked?label:'',blocked?String(blocked):label,true,ms*(1-at))
         }
       }
@@ -527,7 +695,7 @@ window.BattleFX = (() => {
         if(t>=at)burst(a,x,y,(t-at)/(1-at),damage?coral:frost,heavy||p.perfect)
       }
       if(reflected){
-        melody(a,pursue?lx+u*.14:target(a),rx,(t-.46)/.333,true)
+        spell(a,p,pursue?lx+u*.14:target(a),rx,(t-.46)/.54,true)
         burst(a,rx,y,(t-.673)/.327,gold,true)
       }
     })

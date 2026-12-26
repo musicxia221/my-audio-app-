@@ -3,7 +3,7 @@
 const FieldView=(()=>{
  'use strict'
  const J=Journey,G=Saga
- const types={shop:'shop',rest:'fire',event:'talk',boss:'crown',elite:'hit',wild:'grass',note:'note'}
+ const types={tune:'lyre',shop:'shop',rest:'fire',event:'talk',boss:'crown',elite:'hit',wild:'grass',note:'note'}
  const steps={ArrowUp:'up',ArrowLeft:'left',ArrowRight:'right',ArrowDown:'down',w:'up',s:'down',a:'left',d:'right'}
  const keys=e=>steps[e.key]||steps[e.key.toLowerCase()]
  const markerName=(s,p)=>p.type==='boss'?G.bosses[s.act][1]:p.type==='event'?['琴匠','月琴老人','船夫','火塘樂師'][s.act]:p.type==='elite'?'精英 · 指揮家':J.names[p.type]
@@ -26,17 +26,17 @@ const FieldView=(()=>{
      }
    }
    const badge=({p,x,y})=>`<button data-do="walk" data-spot="${p.id}" style="left:${100*x/J.W}%;top:${100*y/J.H}%" class="pin ${p.type}" aria-label="前往${label(p)}" title="${label(p)}" ${active?'':'disabled'}>${icon(types[p.type])}</button>`
-   const benefit=p=>({wild:'草叢遇敵',boss:'奪回樂譜',shop:'買牌補血',rest:'休養調音',event:'劇情選擇',elite:'強化獎勵',note:'金幣 +8'})[p.type]
+   const benefit=p=>({tune:'開戰 +12 共鳴',wild:G.modern(s)&&J.progress(s)===2?G.C.guardians[s.act][1]:'草叢遇敵',boss:'奪回樂譜',shop:'買牌補血',rest:'休養調音',event:'劇情選擇',elite:'強化獎勵',note:'金幣 +8'})[p.type]
    const targets=[J.goal(s),...J.spots(s).filter(p=>!['boss','wild','note'].includes(p.type))]
    const notes=J.spots(s).filter(p=>p.type==='note').sort((a,b)=>J.distance(a,f)-J.distance(b,f))
    if(notes.length)targets.push(notes[0])
    return `<div class="atlas"><div class="atlasimg"><img src="${asset('field'+s.act)}" alt="${mapName(s)}俯視地圖">
      ${pins.map(badge).join('')}<i class="here-i" style="left:${100*(f.x+.5)/J.W}%;top:${100*(f.y+.5)/J.H}%"></i>
      </div>
-     <div class="atlasguide"><b>${progress>=2?'山門已開':'擊敗噪音獸　'+progress+' / 2'}</b>
+     <div class="atlasguide"><b>${progress>=J.required(s)?'山門已開':'擊敗噪音獸　'+progress+' / '+J.required(s)}</b>
      <p>${active?'點地點帶路，按方向可隨時接手。':'白點是你所在的位置，回到野外後可選擇目的地。'}</p>
      ${targets.map(p=>`<button data-do="walk" data-spot="${p.id}" ${active?'':'disabled'}>${icon(types[p.type])}<span>${label(p)}</span><em>${benefit(p)}</em>${icon('next')}</button>`).join('')}
-     <small>音符　${J.noteCount(s)} / 3　·　每枚可得 8 金幣<br>集滿後，本章每戰首回合護盾 +8</small></div></div>`
+     <small>音符　${J.noteCount(s)} / 3　·　每枚可得 8 金幣<br>集滿後，本章每戰首回合護盾 +${G.modern(s)?4:8}</small></div></div>`
  }
  const hotkey={up:'↑',left:'←',right:'→',down:'↓'}
  const assetCache=new Map()
@@ -53,12 +53,12 @@ const FieldView=(()=>{
    const scene=photo('field'+act,asset)
    const points=J.spots(s)
    const eligible=p=>J.active(s,p)
-   const meter=J.progress(s),ready=meter>=2
+   const meter=J.progress(s),ready=meter>=J.required(s),master=G.C.who(s)
    const motion=profile.motion
    const fromMap=p=>'data-spot="'+p.id+'" data-do="walk"'
    const marker=p=>{
      const title=markerName(s,p)
-     const info=p.type==='boss'?(ready?'山門已開':'需勝兩場'):(p.type==='elite'?'精英戰':title)
+     const info=p.type==='boss'?(ready?'山門已開':master?'需勝三場':'需勝兩場'):(p.type==='elite'?'精英戰':title)
      const cls=p.type==='boss'&&!ready?' locked':''
      const name=p.type==='note'?'領取音符':title
      return `<button class="spot ${p.type}${cls}" ${fromMap(p)} aria-label="前往${name}" title="${name}"><i>${icon(cls?'lock':types[p.type])}</i>${p.type==='note'?'':`<span>${info}</span>`}</button>`
@@ -69,15 +69,15 @@ const FieldView=(()=>{
    <div class="field-glass"></div><div class="marks">${points.filter(p=>p.type!=='note').map(marker).join('')}</div>
    <div class="field-top">
     <button class="traveller" data-do="info" aria-label="查看角色、牌組與行旅造型">
-     <span class="traveller-head role${s.face}"><img src="${asset(role.art)}" alt=""></span>
-     <span class="traveller-info"><span><b>${role.name}</b><small>${icon('heart')} ${s.hp} / ${s.max}</small></span><i><i style="width:${s.hp/s.max*100}%"></i></i></span>
+     <span class="traveller-head ${master?'composer-head':'role'+s.face}"><img src="${asset(master?master.id:role.art)}" alt=""></span>
+     <span class="traveller-info"><span><b>${master?master.name:role.name}</b><small>${icon('heart')} ${s.hp} / ${s.max}</small></span><i><i style="width:${s.hp/s.max*100}%"></i></i></span>
     </button>
     <div class="stock"><button data-do="info">${icon('coin')} <b id="field-money">${s.coins}</b></button><button data-do="map" aria-label="本章散落音符">${icon('note')} <b id="field-notes">${J.noteCount(s)} / 3</b></button></div>
     <button data-do="map" class="field-title"><small>${s.daily?'每日挑戰 · ':s.hard?'狂想 · ':''}第${G.numerals[act]}樂章</small><span>${mapName(s)}</span></button>
     <div class="field-nav">${button('deck','cards','查看牌組')}${button('map','map','完整地圖')}${button('help','book','行旅指南')}${button('audio',profile.sound?'volume':'mute',profile.sound?'關閉聲音':'開啟聲音')}${button('settings','gear','設定')}</div></div>
    <button id="taskpin" class="taskpin" data-do="guide-to" aria-label="${ready?'帶路至領主':'帶路至鳴音草'}">
-     <span>${icon(ready?'crown':'grass')}</span><span><b>${ready?'前往山門，挑戰'+G.bosses[act][1]:'擊敗噪音獸　'+meter+' / 2'}</b>
-     <small>${ready?(J.active(s,J.point(s,'rest'))?'營火可休養 · 行前可整備':'已找回 '+s.fragments+' 張樂譜碎片'):'走進鳴音草 · 點地圖找補給'}</small></span><em>帶路${icon('next')}</em>
+     <span>${icon(ready?'crown':'grass')}</span><span><b>${ready?'前往山門，挑戰'+G.bosses[act][1]:master&&meter===2?'尋找'+G.C.guardians[s.act][1]:'擊敗噪音獸　'+meter+' / '+J.required(s)}</b>
+     <small>${ready?(J.active(s,J.point(s,'rest'))?'營火可休養 · 行前可整備':'已找回 '+s.fragments+' 張樂譜碎片'):master&&meter===2?'鳴音草中 · 弱點 '+G.C.weakLabels[s.act]:'走進鳴音草 · 點地圖找補給'}</small></span><em>帶路${icon('next')}</em>
    </button>
    <div class="pad" role="group" aria-label="方向鍵">${dpad}<i></i></div>
    <div class="inst"><span><kbd>WASD</kbd> 移動</span><span>點擊地面行走</span><span><kbd>E</kbd> 互動</span></div>
@@ -172,7 +172,7 @@ const FieldView=(()=>{
      for(const p of points.filter(eligible)){
        const x=p.x*5+2,y=p.y*5+2
        g.fillStyle='#101727';g.fillRect(x-5,y-5,10,10)
-       g.fillStyle=({note:'#ffd16a',boss:'#ffb743',wild:'#afffb0',event:'#e9b8ff',shop:'#62e7ed',rest:'#ff8a54',elite:'#f84f42'})[p.type]
+       g.fillStyle=({tune:'#7dfff4',note:'#ffd16a',boss:'#ffb743',wild:'#afffb0',event:'#e9b8ff',shop:'#62e7ed',rest:'#ff8a54',elite:'#f84f42'})[p.type]
        g.fillRect(x-3,y-3,6,6)
      }
      g.beginPath();g.arc(f.x*5+2.5,f.y*5+2.5,6,0,Math.PI*2);g.fillStyle='white';g.fill();g.lineWidth=2;g.strokeStyle='#112326';g.stroke()
@@ -252,6 +252,37 @@ const FieldView=(()=>{
      if(camY>0)edge(0,camY+tile,0,0)
      if(camY+h<H)edge(0,camY+h-tile,0,H)
    }
+   // Small in-world harp with two cel states. Position is the same tile
+   // used by movement, map navigation and interaction.
+   const harpCels=[0,1].map(frame=>{
+     const shape=document.createElement('canvas')
+     shape.width=36;shape.height=36
+     const g=shape.getContext('2d')
+     const rect=(x,y,w,h,color)=>{g.fillStyle=color;g.fillRect(x,y,w,h)}
+     const black='#252035',wood='#a35a2b',gold='#e9b957',shine='#fff3a2'
+     rect(4,31,28,4,'#263b415f');rect(7,29,22,5,black)
+     rect(9,29,18,3,'#6c4560');rect(11,29,14,2,'#d39b50')
+     rect(10,26,16,4,black);rect(12,27,12,2,gold)
+     for(let i=0;i<6;i++){
+       const x=9+i*3
+       rect(x,8+i%3,1,18-i%3,i%2===frame?'#92ffe6':shine)
+     }
+     for(let side=0;side<2;side++){
+       const k=side?-1:1,base=side?26:5
+       for(let j=6;j>=0;j--){
+         const x=base+k*Math.floor((j-1)**2*.29),y=4+3*j
+         rect(x-1,y,6,6,black);rect(x,y+1,4,4,wood)
+         rect(x+1,y+1,2,4,side?gold:shine)
+       }
+       rect(base-2,3,8,7,black);rect(base,4,4,5,gold)
+       rect(base+1,3,2,3,shine)
+       rect(base+1,1,2,3,frame?shine:'#83fdf2')
+     }
+     rect(9,8,18,4,black);rect(10,9,16,2,gold)
+     rect(14,6,8,7,black);rect(15,7,6,5,'#17747a')
+     rect(16,7,3,3,'#9affe1');rect(17,7,1,1,'#fff')
+     return shape
+   })
    function draw(time){
      if(killed)return
      const t=motion?time:0
@@ -284,13 +315,15 @@ const FieldView=(()=>{
        }
      }
      for(const spot of points)if(spot.type==='note'&&eligible(spot))note(spot,t)
-     const people=points.filter(p=>(p.type==='event'||p.type==='elite')&&eligible(p))
+     const people=points.filter(p=>['event','elite','tune'].includes(p.type)&&eligible(p))
      people.push({x:heroX,y:heroY,type:'self'})
      people.sort((p,q)=>p.y-q.y)
      for(const actor of people){
        const x=px(actor.x),y=py(actor.y)+Math.round(tile*.22)
        if(x<-2*tile||x>W+2*tile||y<0||y>H+2*tile)continue
-       if(actor.type==='elite'){
+       if(actor.type==='tune'){
+         sprite(harpCels[Math.floor(t/730)%2],x,y,Math.round(tile*1.56))
+       }else if(actor.type==='elite'){
          sprite(Actors.enemy(Math.floor(t/430)%2),x,y+Math.sin(t*.004)*3,Math.round(tile*1.74))
        }else if(actor.type==='event'){
          sprite(Actors.body(3,[1,3],'down',0,t%4300>4100),x,y,Math.round(tile*1.73))
@@ -312,7 +345,7 @@ const FieldView=(()=>{
      }
      particles(t)
      for(const {el,p,w,h} of markers){
-       const at=px(p.x),offset=p.type==='event'||p.type==='elite'?1.62:p.type==='wild'?1.12:p.type==='boss'?1.45:1.2
+       const at=px(p.x),offset=['event','elite','tune'].includes(p.type)?1.62:p.type==='wild'?1.12:p.type==='boss'?1.45:1.2
        const shift=(p.type==='wild'&&J.grass(s,f.x,f.y)===p.area)||J.distance(f,p)<2
        const left=Math.round(clamp(at,8+w/2,W-8-w/2)),y=py(p.y)-Math.round(tile*(offset+(shift?1.04:0)))
        const obscured=occluders.some(r=>left+w*.5>r.left-6&&left-w*.5<r.right+6&&y>r.top-6&&y-h<r.bottom+6)
@@ -372,7 +405,7 @@ const FieldView=(()=>{
        const n=J.noteCount(s)
        $('#field-money').textContent=s.coins;$('#field-notes').textContent=n+' / 3'
        Music.chord([1,4,5][n-1]);Music.fx(n===3?'combo':'coin')
-       alert(n===3?'三音合鳴 · 本章每戰首回合護盾 +8':'拾得音符 · 金幣 +8　'+n+' / 3')
+       alert(n===3?'三音合鳴 · 本章每戰首回合護盾 +'+(master?4:8):'拾得音符 · 金幣 +8　'+n+' / 3')
        resetMinimap()
      }else if(result.area>=0&&f.noise===1){Music.fx('rustle');alert('草叢有動靜，繼續走動⋯',1150)}
      else if(motion&&f.steps%2===0)Music.fx('step')

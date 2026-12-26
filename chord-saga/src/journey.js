@@ -16,7 +16,7 @@ const Journey=(()=>{
  const outfits=['行裝','斗笠','風帽']
  const dyes=['松青','朱砂','靛藍','藤紫']
  const directions={up:[0,-1],right:[1,0],down:[0,1],left:[-1,0]}
- const names={shop:'樂器行',rest:'營火',event:'旅人',boss:'領主之門',elite:'精英',wild:'鳴音草',note:'散落音符'}
+ const names={tune:'試音臺',shop:'樂器行',rest:'營火',event:'旅人',boss:'領主之門',elite:'精英',wild:'鳴音草',note:'散落音符'}
  // A continuous collision mask traced to the individual riverbanks, trees, buildings and bridges.
  const raw=[
   {start:[7,26,'right'],shop:[11,9],rest:[38,27],event:[16,17],boss:[40,9],elite:[33,22],
@@ -72,7 +72,7 @@ const Journey=(()=>{
  ]
  const key=(x,y)=>y*W+x
  const inside=(x,y)=>x>=0&&x<W&&y>=0&&y<H&&Number.isInteger(x)&&Number.isInteger(y)
- const areas=raw.map(data=>{
+ const areas=raw.map((data,act)=>{
    const mask=new Uint8Array(W*H),zone=new Int8Array(W*H).fill(-1)
    for(const [y,row] of Object.entries(data.rows)){
      for(const s of row.split(' ')){
@@ -85,6 +85,8 @@ const Journey=(()=>{
      const [x,y]=data[type]
      spots.push({x,y,id:type,type})
    }
+   const [x,y]=[[19,20],[28,16],[20,18],[21,16]][act]
+   spots.push({x,y,id:'tune',type:'tune'})
    data.wild.forEach(([left,top,w,h],area)=>{
      const tiles=[]
      for(let y=top;y<top+h;y++)for(let x=left;x<left+w;x++)if(mask[key(x,y)]){
@@ -100,11 +102,13 @@ const Journey=(()=>{
  })
  const open=(act,x,y)=>inside(x,y)&&!!areas[act]?.mask[key(x,y)]
  const point=(s,id)=>areas[s.act].spots.find(p=>p.id===id)
- const progress=s=>Math.min(2,Math.max(0,s.wins-3*s.act))
+ const required=s=>Number.isInteger(s.maestro)?3:2
+ const progress=s=>Math.min(required(s),Math.max(0,s.wins-(required(s)+1)*s.act))
  const active=(s,spot)=>{
    const f=s.field
    if(!f||!spot)return false
-   if(spot.type==='wild'||spot.type==='elite')return progress(s)<2&&!f.done.includes(spot.id)
+   if(spot.type==='tune'&&!Number.isInteger(s.maestro))return false
+   if(spot.type==='wild'||spot.type==='elite')return progress(s)<required(s)-(spot.type==='elite'&&Number.isInteger(s.maestro)?1:0)&&!f.done.includes(spot.id)
    if(spot.type==='boss')return true
    if(spot.type==='shop')return true
    return !f.done.includes(spot.id)
@@ -125,7 +129,7 @@ const Journey=(()=>{
  }
  function rand(f){return ((f.roll=Math.imul(f.roll,1664525)+1013904223>>>0)/4294967296)}
  const grass=(s,x,y)=>{
-   if(!inside(x,y)||progress(s)>=2)return -1
+   if(!inside(x,y)||progress(s)>=required(s))return -1
    const n=areas[s.act].zone[key(x,y)]
    return n>=0&&!s.field.done.includes('wild'+n)?n:-1
  }
@@ -201,10 +205,10 @@ const Journey=(()=>{
    return path
  }
  function goal(s){
-   if(progress(s)>=2)return point(s,'boss')
+   if(progress(s)>=required(s))return point(s,'boss')
    return spots(s).filter(p=>p.type==='wild').sort((a,b)=>distance(s.field,a)-distance(s.field,b))[0]
  }
  const noteCount=s=>s.field.done.filter(k=>k.startsWith('note')).length
- return {roles,outfits,dyes,directions,names,W,H,areas,initialize,restore,point,open,progress,active,spots,grass,near,move,route,hunt,goal,noteCount,distance}
+ return {roles,outfits,dyes,directions,names,W,H,areas,initialize,restore,point,open,required,progress,active,spots,grass,near,move,route,hunt,goal,noteCount,distance}
 })()
 if(typeof module!=='undefined')module.exports=Journey
